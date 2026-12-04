@@ -4,6 +4,7 @@ import chassisSilverImg from '../assets/images/chassis_silver_profile_1796409513
 import dellG15StudioImg from '../assets/images/dell_g15_5515_studio_1796412075101.jpg';
 import dellInspironStudioImg from '../assets/images/dell_inspiron_3530_studio.jpg';
 import galaxyS26StudioImg from '../assets/images/galaxy_s26_studio_1796412072668.jpg';
+import gamerTechHeroImg from '../assets/images/gamer_tech_hero_backdrop_1796413171287.jpg';
 import iphone15ProStudioImg from '../assets/images/iphone_15_pro_studio_1796412073323.jpg';
 import macbookAirM5StudioImg from '../assets/images/macbook_air_m5_studio_1796412074124.jpg';
 import pcXeonStudioImg from '../assets/images/pc_xeon_aquarium_studio_1796412075826.jpg';
@@ -53,10 +54,13 @@ export interface StoreProduct {
 
 export interface HeroBannerSlide {
   id: string;
+  backdropText: string;
   eyebrow: string;
   title: string;
   subtitle: string;
   priceText: string;
+  spotlightTitle: string;
+  spotlightDesc: string;
   image: string;
   imageAlt: string;
   productId: string;
@@ -128,12 +132,31 @@ export const USAGE_AREAS: { id: UsageArea; label: string }[] = [
 
 export const HERO_BANNER_SLIDES: HeroBannerSlide[] = [
   {
+    id: 'banner-gamer-auge',
+    backdropText: 'GAMER & TECH',
+    eyebrow: 'Área Gamer & Alta Performance',
+    title: 'Poder Gamer em Nova Dimensão.',
+    subtitle:
+      'Setups refrigerados a líquido, placas dedicadas RX 5500 XT e notebooks Dell G15 com curadoria técnica em Brasília.',
+    priceText: 'PC Xeon RX 5500 XT R$ 1.999,99 · Dell G15 5515 R$ 3.749,99 no Pix',
+    spotlightTitle: 'Linha Gamer Pronta Entrega',
+    spotlightDesc: 'Compare setups gamer e preço de revenda no Pix.',
+    image: gamerTechHeroImg,
+    imageAlt: 'Setup de tecnologia gamer com gabinete refrigerado a líquido, notebook e monitor curvo sob luz azul atmosférica',
+    productId: 'dell-g15-5515',
+    categoryTarget: 'gamer',
+    themeBg: 'dark',
+  },
+  {
     id: 'banner-vivobook-lote',
+    backdropText: 'ASUS VIVOBOOK',
     eyebrow: 'Novo · Lote com 10 unidades disponíveis',
     title: 'ASUS Vivobook 15.',
     subtitle:
       'Ryzen 7 5825U, 8 GB RAM, SSD 512 GB NVMe e tela 15,6” Full HD antirreflexo para produtividade e empresas.',
     priceText: 'R$ 3.499,99 no varejo · R$ 2.999,99 no atacado',
+    spotlightTitle: 'Lote Varejo e Atacado',
+    spotlightDesc: '10 unidades novas disponíveis para retirada imediata.',
     image: ASSETS.heroBlack,
     imageAlt: 'Notebook profissional aberto em estúdio com iluminação cinematográfica',
     productId: 'asus-vivobook-15',
@@ -142,37 +165,30 @@ export const HERO_BANNER_SLIDES: HeroBannerSlide[] = [
   },
   {
     id: 'banner-macbook-air',
-    eyebrow: 'Seminovos Apple Silicon · Saúde de bateria verificada',
+    backdropText: 'APPLE SILICON',
+    eyebrow: 'Seminovos Apple Silicon · Saúde verificada',
     title: 'MacBook Air M5 e M3.',
     subtitle:
       'Modelos Midnight e Prata com ciclos mínimos, garantia ativa e condição especial para pagamento no Pix.',
-    priceText: 'A partir de R$ 5.800,00 no Pix (M3) · R$ 7.999,00 no Pix (M5)',
-    image: ASSETS.chassisSilver,
-    imageAlt: 'Notebook ultrafino em acabamento metálico prata',
+    priceText: 'R$ 5.800,00 no Pix (M3) · R$ 7.999,00 no Pix (M5)',
+    spotlightTitle: '5 a 50 ciclos de bateria',
+    spotlightDesc: 'MacBooks seminovos revisados com transparência total.',
+    image: ASSETS.workstationDark,
+    imageAlt: 'Estação de criação com notebook ultrafino em ambiente escuro',
     productId: 'macbook-air-m5',
     categoryTarget: 'macbook',
-    themeBg: 'light',
-  },
-  {
-    id: 'banner-gamer-auge',
-    eyebrow: 'Linha Gamer · Brasília pronta entrega',
-    title: 'Dell G15 e PC Xeon.',
-    subtitle:
-      'Performance real para jogos competitivos, renderização e trabalho pesado com preço de revenda.',
-    priceText: 'PC Xeon RX 5500 XT por R$ 1.999,99 · Dell G15 5515 por R$ 3.749,99 no Pix',
-    image: ASSETS.workstationDark,
-    imageAlt: 'Estação de alta performance com notebook e setup escuro',
-    productId: 'dell-g15-5515',
-    categoryTarget: 'gamer',
     themeBg: 'dark',
   },
   {
     id: 'banner-smartphones',
+    backdropText: 'FLAGSHIP MOBILE',
     eyebrow: 'Smartphones selecionados',
     title: 'Galaxy S26 Ultra e iPhone 15 Pro Max.',
     subtitle:
       'Aparelhos topo de linha revisados pela equipe AUGE com disponibilidade imediata em Brasília.',
     priceText: 'iPhone 15 Pro Max R$ 3.199,99 no Pix · Galaxy S26 Ultra R$ 4.999,00',
+    spotlightTitle: 'Titânio Preto e Natural',
+    spotlightDesc: 'Consulte disponibilidade hoje direto pelo WhatsApp.',
     image: ASSETS.displayXdr,
     imageAlt: 'Tela de alta definição exibindo contraste vibrante',
     productId: 'samsung-galaxy-s26-ultra',

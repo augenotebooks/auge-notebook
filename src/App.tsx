@@ -122,6 +122,8 @@ export default function App() {
       <div className="min-h-screen bg-white text-[#1d1d1f] dark:bg-black dark:text-[#f5f5f7]">
         <Navbar
           bagCount={totalBagCount}
+          theme={theme}
+          onChangeTheme={setTheme}
           onOpenConfigurator={() => openConfigurator()}
           onNavigateHome={navigateHome}
           onSelectCategory={handleSelectCategory}
@@ -131,8 +133,6 @@ export default function App() {
         {view === 'home' ? (
           <main>
             <StoreHeroBannerCarousel
-              theme={theme}
-              onChangeTheme={setTheme}
               onExploreProduct={handleExploreProduct}
               onSelectCategory={handleSelectCategory}
             />

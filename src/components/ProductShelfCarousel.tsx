@@ -137,7 +137,7 @@ export function ProductShelfCarousel({
     <section
       ref={sectionRef}
       id="categorias"
-      className="contain-section bg-white dark:bg-black py-16 md:py-24 px-4 sm:px-6"
+      className="contain-section bg-white dark:bg-black pt-8 pb-16 md:pt-10 md:pb-24 px-4 sm:px-6"
     >
       <div className="mx-auto max-w-[1280px]">
         {/* Section Heading */}
