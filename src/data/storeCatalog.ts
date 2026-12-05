@@ -65,7 +65,8 @@ export interface ReasonCard {
   visualType: 'card' | 'education' | 'custom' | 'shipping' | 'care';
 }
 
-export const WHATSAPP_BASE_URL = 'https://wa.me/5561999999999';
+export const WHATSAPP_DISPLAY = '(61) 98487-8344';
+export const WHATSAPP_BASE_URL = 'https://wa.me/5561984878344';
 
 export function buildWhatsAppLink(message: string): string {
   return `${WHATSAPP_BASE_URL}?text=${encodeURIComponent(message)}`;

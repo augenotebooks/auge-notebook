@@ -29,6 +29,7 @@ import {
 } from '../data/storeCatalog';
 import type {
   AdminActivityItem,
+  AuthUser,
   IntegrationStatus,
   ProductCategory,
   StoreProduct,
@@ -36,10 +37,18 @@ import type {
 } from '../types/catalog';
 import { ResilientImage } from './ResilientImage';
 
-type DashboardTab = 'overview' | 'chatgpt' | 'catalog' | 'gpt-actions';
+type DashboardTab =
+  | 'overview'
+  | 'chatgpt'
+  | 'catalog'
+  | 'gpt-actions'
+  | 'credentials';
 
 interface AdminDashboardViewProps {
   products: StoreProduct[];
+  initialAuthToken?: string | null;
+  initialAuthUser?: AuthUser | null;
+  onAuthUpdated?: (token: string | null, user: AuthUser | null) => void;
   onProductsChanged: (products: StoreProduct[]) => void;
   onExitDashboard: () => void;
   onPreviewProductInStore: (productId: string) => void;
@@ -47,7 +56,8 @@ interface AdminDashboardViewProps {
 
 interface AuthStatusResponse {
   authenticated: boolean;
-  needsInitialSetup: boolean;
+  user?: AuthUser | null;
+  needsAdminSetup: boolean;
   usingEnvPasscode: boolean;
 }
 
@@ -101,6 +111,7 @@ const TAB_TITLES: Record<DashboardTab, string> = {
   'gpt-actions': 'Receber do ChatGPT (Actions)',
   catalog: 'Catálogo & Estoque',
   chatgpt: 'Assistente API (OpenAI)',
+  credentials: 'E-mail e Senha Admin',
 };
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -128,17 +139,31 @@ function readFileAsDataUrl(file: File): Promise<string> {
 
 export function AdminDashboardView({
   products,
+  initialAuthToken = null,
+  initialAuthUser = null,
+  onAuthUpdated,
   onProductsChanged,
   onExitDashboard,
   onPreviewProductInStore,
 }: AdminDashboardViewProps) {
   // Keep admin session token strictly in React JS memory (never localStorage)
-  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [adminToken, setAdminToken] = useState<string | null>(initialAuthToken);
+  const [adminUser, setAdminUser] = useState<AuthUser | null>(initialAuthUser);
   const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
+  const [emailInput, setEmailInput] = useState(initialAuthUser?.email ?? '');
   const [passwordInput, setPasswordInput] = useState('');
   const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
   const [authError, setAuthError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
+
+  // Admin credential update form inside Dashboard
+  const [credNewEmail, setCredNewEmail] = useState(initialAuthUser?.email ?? '');
+  const [credCurrentPassword, setCredCurrentPassword] = useState('');
+  const [credNewPassword, setCredNewPassword] = useState('');
+  const [credConfirmPassword, setCredConfirmPassword] = useState('');
+  const [credBusy, setCredBusy] = useState(false);
+  const [credError, setCredError] = useState('');
+  const [credSuccess, setCredSuccess] = useState('');
 
   const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
   const [activities, setActivities] = useState<AdminActivityItem[]>([]);
@@ -181,8 +206,12 @@ export function AdminDashboardView({
       if (res.ok) {
         const data = (await res.json()) as AuthStatusResponse;
         setAuthStatus(data);
-        if (!data.authenticated && adminToken) {
+        if (data.authenticated && data.user?.role === 'admin') {
+          setAdminUser(data.user);
+          setCredNewEmail((prev) => prev || data.user!.email);
+        } else if (adminToken) {
           setAdminToken(null);
+          setAdminUser(null);
         }
       }
     } catch {
@@ -200,8 +229,10 @@ export function AdminDashboardView({
       const res = await fetch('/api/admin/overview', {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (res.status === 401) {
+      if (res.status === 401 || res.status === 403) {
         setAdminToken(null);
+        setAdminUser(null);
+        onAuthUpdated?.(null, null);
         return;
       }
       if (res.ok) {
@@ -233,7 +264,12 @@ export function AdminDashboardView({
     setAuthError('');
     if (!authStatus) return;
 
-    if (authStatus.needsInitialSetup) {
+    if (!emailInput.trim().includes('@')) {
+      setAuthError('Informe um e-mail administrativo válido.');
+      return;
+    }
+
+    if (authStatus.needsAdminSetup) {
       if (passwordInput.trim().length < 6) {
         setAuthError('Crie uma senha com pelo menos 6 caracteres.');
         return;
@@ -246,29 +282,107 @@ export function AdminDashboardView({
 
     setAuthBusy(true);
     try {
-      const endpoint = authStatus.needsInitialSetup
-        ? '/api/auth/setup'
+      const endpoint = authStatus.needsAdminSetup
+        ? '/api/auth/admin-setup'
         : '/api/auth/login';
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: passwordInput }),
+        body: JSON.stringify({
+          email: emailInput.trim(),
+          password: passwordInput,
+        }),
       });
-      const data = (await res.json()) as { token?: string; error?: string };
-      if (!res.ok || !data.token) {
+      const data = (await res.json()) as {
+        token?: string;
+        user?: AuthUser;
+        error?: string;
+      };
+      if (!res.ok || !data.token || !data.user) {
         setAuthError(data.error || 'Falha na autenticação.');
+        return;
+      }
+      if (data.user.role !== 'admin') {
+        setAuthError('Esta conta não possui permissão administrativa.');
         return;
       }
       setPasswordInput('');
       setConfirmPasswordInput('');
       setAdminToken(data.token);
+      setAdminUser(data.user);
+      setCredNewEmail(data.user.email);
+      onAuthUpdated?.(data.token, data.user);
       setAuthStatus((prev) =>
-        prev ? { ...prev, authenticated: true, needsInitialSetup: false } : prev
+        prev ? { ...prev, authenticated: true, needsAdminSetup: false } : prev
       );
     } catch {
       setAuthError('Erro de conexão com o servidor.');
     } finally {
       setAuthBusy(false);
+    }
+  };
+
+  const handleUpdateCredentials = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!adminToken) return;
+    setCredError('');
+    setCredSuccess('');
+
+    if (!credNewEmail.trim().includes('@')) {
+      setCredError('Informe um novo e-mail válido.');
+      return;
+    }
+    if (!credCurrentPassword.trim()) {
+      setCredError('Informe sua senha atual para confirmar a alteração.');
+      return;
+    }
+    if (credNewPassword && credNewPassword.trim().length < 6) {
+      setCredError('A nova senha deve ter no mínimo 6 caracteres.');
+      return;
+    }
+    if (credNewPassword && credNewPassword !== credConfirmPassword) {
+      setCredError('A confirmação da nova senha não confere.');
+      return;
+    }
+
+    setCredBusy(true);
+    try {
+      const res = await fetch('/api/admin/credentials', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({
+          currentPassword: credCurrentPassword,
+          newEmail: credNewEmail.trim(),
+          newPassword: credNewPassword.trim() || undefined,
+        }),
+      });
+      const data = (await res.json()) as {
+        token?: string;
+        user?: AuthUser;
+        error?: string;
+      };
+      if (!res.ok || !data.token || !data.user) {
+        setCredError(data.error || 'Não foi possível atualizar as credenciais.');
+        return;
+      }
+
+      setAdminToken(data.token);
+      setAdminUser(data.user);
+      setCredNewEmail(data.user.email);
+      setCredCurrentPassword('');
+      setCredNewPassword('');
+      setCredConfirmPassword('');
+      onAuthUpdated?.(data.token, data.user);
+      setCredSuccess(
+        `Credenciais atualizadas! Novo acesso administrador: ${data.user.email}.`
+      );
+    } catch {
+      setCredError('Erro ao salvar novas credenciais no servidor.');
+    } finally {
+      setCredBusy(false);
     }
   };
 
@@ -631,14 +745,14 @@ export function AdminDashboardView({
             </div>
             <div>
               <h1 className="font-display text-[20px] font-semibold text-white">
-                {authStatus?.needsInitialSetup
+                {authStatus?.needsAdminSetup
                   ? 'Ativar Painel Administrativo'
                   : 'Painel de Controle AUGE'}
               </h1>
               <p className="text-[13px] text-[#86868b]">
-                {authStatus?.needsInitialSetup
-                  ? 'Defina a senha inicial do gestor para proteger o estoque e a API.'
-                  : 'Acesse para gerenciar catálogo e integrar o ChatGPT.'}
+                {authStatus?.needsAdminSetup
+                  ? 'Defina o e-mail e a senha inicial do administrador.'
+                  : 'Entre com sua conta administrativa para gerenciar a loja.'}
               </p>
             </div>
           </div>
@@ -646,10 +760,29 @@ export function AdminDashboardView({
           <form onSubmit={handleAuthSubmit} className="mt-6 space-y-4">
             <div>
               <label
+                htmlFor="admin-email"
+                className="mb-1.5 block text-[12px] font-medium text-[#a1a7b3]"
+              >
+                E-mail administrador
+              </label>
+              <input
+                id="admin-email"
+                type="email"
+                required
+                autoFocus
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                placeholder="admin@augenotebooks.com.br"
+                className="w-full rounded-xl border border-[#2b323c] bg-[#11151b] px-3.5 py-2.5 text-[14px] text-white placeholder:text-[#6e7681]"
+              />
+            </div>
+
+            <div>
+              <label
                 htmlFor="admin-pass"
                 className="mb-1.5 block text-[12px] font-medium text-[#a1a7b3]"
               >
-                {authStatus?.needsInitialSetup
+                {authStatus?.needsAdminSetup
                   ? 'Nova senha de acesso (mín. 6 caracteres)'
                   : 'Senha administrativa'}
               </label>
@@ -657,7 +790,6 @@ export function AdminDashboardView({
                 id="admin-pass"
                 type="password"
                 required
-                autoFocus
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
                 placeholder="••••••••"
@@ -665,7 +797,7 @@ export function AdminDashboardView({
               />
             </div>
 
-            {authStatus?.needsInitialSetup && (
+            {authStatus?.needsAdminSetup && (
               <div>
                 <label
                   htmlFor="admin-pass-confirm"
@@ -698,7 +830,7 @@ export function AdminDashboardView({
             >
               {authBusy
                 ? 'Verificando...'
-                : authStatus?.needsInitialSetup
+                : authStatus?.needsAdminSetup
                   ? 'Criar acesso e entrar no Painel'
                   : 'Entrar no Painel'}
             </button>
@@ -749,6 +881,11 @@ export function AdminDashboardView({
                 label: 'Assistente API (OpenAI)',
                 icon: Bot,
               },
+              {
+                id: 'credentials' as DashboardTab,
+                label: 'E-mail e Senha Admin',
+                icon: KeyRound,
+              },
             ].map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -772,6 +909,11 @@ export function AdminDashboardView({
         </div>
 
         <div className="hidden lg:flex flex-col gap-2 border-t border-[#2b323c] p-4">
+          {adminUser && (
+            <p className="truncate px-1 text-[11.5px] text-[#86868b]">
+              {adminUser.email}
+            </p>
+          )}
           <button
             type="button"
             onClick={onExitDashboard}
@@ -782,7 +924,11 @@ export function AdminDashboardView({
           </button>
           <button
             type="button"
-            onClick={() => setAdminToken(null)}
+            onClick={() => {
+              setAdminToken(null);
+              setAdminUser(null);
+              onAuthUpdated?.(null, null);
+            }}
             className="flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-[12.5px] font-medium text-[#86868b] hover:text-white"
           >
             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1651,6 +1797,119 @@ Quando o usuário enviar um produto para cadastrar com imagem, preço e descriç
               </div>
             );
           })()}
+
+          {/* 5. ADMIN CREDENTIALS SETTINGS */}
+          {activeTab === 'credentials' && (
+            <div className="max-w-xl rounded-xl border border-[#2b323c] bg-[#11151b] p-6 space-y-5">
+              <div>
+                <h2 className="font-display text-[18px] font-semibold text-white">
+                  Alterar E-mail e Senha do Administrador
+                </h2>
+                <p className="mt-1 text-[13px] text-[#86868b]">
+                  Atualize o e-mail de login administrativo e defina uma nova senha de acesso ao painel. Somente esta conta visualiza o painel na loja.
+                </p>
+              </div>
+
+              {authStatus?.usingEnvPasscode && (
+                <p className="rounded-xl border border-amber-500/35 bg-amber-950/25 px-4 py-3 text-[12.5px] text-amber-200">
+                  A variável <code className="font-mono text-white">AUGE_ADMIN_PASSCODE</code> está ativa no servidor. Para alterar a senha pelo painel, remova a variável nas configurações do ambiente.
+                </p>
+              )}
+
+              <form onSubmit={handleUpdateCredentials} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="cred-email"
+                    className="mb-1.5 block text-[12px] font-medium text-[#a1a7b3]"
+                  >
+                    Novo e-mail administrador
+                  </label>
+                  <input
+                    id="cred-email"
+                    type="email"
+                    required
+                    value={credNewEmail}
+                    onChange={(e) => setCredNewEmail(e.target.value)}
+                    placeholder="admin@augenotebooks.com.br"
+                    className="w-full rounded-xl border border-[#2b323c] bg-[#0a0f18] px-3.5 py-2.5 text-[14px] text-white"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label
+                      htmlFor="cred-new-pass"
+                      className="mb-1.5 block text-[12px] font-medium text-[#a1a7b3]"
+                    >
+                      Nova senha (opcional)
+                    </label>
+                    <input
+                      id="cred-new-pass"
+                      type="password"
+                      value={credNewPassword}
+                      onChange={(e) => setCredNewPassword(e.target.value)}
+                      placeholder="Mínimo 6 caracteres"
+                      className="w-full rounded-xl border border-[#2b323c] bg-[#0a0f18] px-3.5 py-2.5 text-[14px] text-white placeholder:text-[#6e7681]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="cred-confirm-pass"
+                      className="mb-1.5 block text-[12px] font-medium text-[#a1a7b3]"
+                    >
+                      Confirmar nova senha
+                    </label>
+                    <input
+                      id="cred-confirm-pass"
+                      type="password"
+                      value={credConfirmPassword}
+                      onChange={(e) => setCredConfirmPassword(e.target.value)}
+                      placeholder="Repita a nova senha"
+                      className="w-full rounded-xl border border-[#2b323c] bg-[#0a0f18] px-3.5 py-2.5 text-[14px] text-white placeholder:text-[#6e7681]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="cred-current-pass"
+                    className="mb-1.5 block text-[12px] font-medium text-[#a1a7b3]"
+                  >
+                    Senha atual (para confirmar alteração)
+                  </label>
+                  <input
+                    id="cred-current-pass"
+                    type="password"
+                    required
+                    value={credCurrentPassword}
+                    onChange={(e) => setCredCurrentPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full rounded-xl border border-[#2b323c] bg-[#0a0f18] px-3.5 py-2.5 text-[14px] text-white placeholder:text-[#6e7681]"
+                  />
+                </div>
+
+                {credError && (
+                  <p className="rounded-xl border border-red-500/35 bg-red-950/30 px-4 py-2.5 text-[13px] text-red-200">
+                    {credError}
+                  </p>
+                )}
+                {credSuccess && (
+                  <p className="rounded-xl border border-emerald-500/35 bg-emerald-950/30 px-4 py-2.5 text-[13px] text-emerald-200">
+                    {credSuccess}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={credBusy}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0071e3] px-5 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[#0077ed] disabled:opacity-50"
+                >
+                  <KeyRound className="h-4 w-4" aria-hidden="true" />
+                  {credBusy ? 'Salvando...' : 'Atualizar E-mail e Senha'}
+                </button>
+              </form>
+            </div>
+          )}
         </div>
       </div>
 

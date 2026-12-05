@@ -3,16 +3,15 @@ import {
   CheckCircle2,
   ChevronRight,
   ExternalLink,
-  LayoutDashboard,
   Search,
-  ShoppingBag,
-  User,
   Wrench,
   X,
 } from 'lucide-react';
 import { motion, MotionConfig } from 'motion/react';
 import { AdminDashboardView } from './components/AdminDashboardView';
-import { BagItem, ConfiguratorDrawer } from './components/ConfiguratorDrawer';
+import { AuthAccountModal } from './components/AuthAccountModal';
+import { CartDrawer, CartItem } from './components/CartDrawer';
+import { ConfiguratorDrawer } from './components/ConfiguratorDrawer';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
 import { ProductPresentationView } from './components/ProductPresentationView';
@@ -21,24 +20,37 @@ import { ReasonsToBuyCarousel } from './components/ReasonsToBuyCarousel';
 import { ResilientImage } from './components/ResilientImage';
 import { StoreHeroBannerCarousel } from './components/StoreHeroBannerCarousel';
 import { TradeInSection } from './components/TradeInSection';
+import { WhatsAppIcon } from './components/WhatsAppIcon';
 import { FinishId, ScreenSize } from './data/augeCatalog';
 import {
   buildWhatsAppLink,
   ProductCategory,
   STORE_PRODUCTS,
   StoreProduct,
+  WHATSAPP_DISPLAY,
 } from './data/storeCatalog';
+import type { AuthUser } from './types/catalog';
 
-type ThemeMode = 'white' | 'cinema';
 type AppView = 'home' | 'product' | 'admin';
 
 export default function App() {
-  const [theme, setTheme] = useState<ThemeMode>('cinema');
   const [view, setView] = useState<AppView>('home');
   const [liveProducts, setLiveProducts] = useState<StoreProduct[]>(STORE_PRODUCTS);
   const [activeCategory, setActiveCategory] = useState<ProductCategory>('all');
   const [activeProductId, setActiveProductId] =
     useState<string>('asus-vivobook-15');
+
+  // Auth state strictly in React memory (never localStorage)
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+
+  // Cart & Drawers
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [pendingCartAdd, setPendingCartAdd] = useState<{
+    product: StoreProduct;
+    quantity: number;
+  } | null>(null);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -51,29 +63,36 @@ export default function App() {
 
   const [selectedSize, setSelectedSize] = useState<ScreenSize>('14');
   const [selectedFinish, setSelectedFinish] = useState<FinishId>('space-black');
-  const [bag, setBag] = useState<BagItem[]>([]);
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (theme === 'cinema') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
+    document.documentElement.classList.add('dark');
+  }, []);
+
+  // Support deep linking directly to a product via /?produto=<id>
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requestedProduct = params.get('produto')?.trim();
+    if (!requestedProduct) return;
+    const match = liveProducts.find((p) => p.id === requestedProduct);
+    if (match) {
+      setActiveProductId(match.id);
+      setView('product');
     }
-  }, [theme]);
+  }, [liveProducts]);
 
   useEffect(() => {
-    if (!searchOpen && !assistanceOpen && !accountOpen) return;
+    if (!searchOpen && !assistanceOpen && !accountOpen && !cartOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setSearchOpen(false);
         setAssistanceOpen(false);
         setAccountOpen(false);
+        setCartOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [searchOpen, assistanceOpen, accountOpen]);
+  }, [searchOpen, assistanceOpen, accountOpen, cartOpen]);
 
   useEffect(() => {
     let active = true;
@@ -100,7 +119,7 @@ export default function App() {
     };
   }, []);
 
-  const totalBagCount = bag.reduce((sum, item) => sum + item.quantity, 0);
+  const totalCartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -120,14 +139,30 @@ export default function App() {
     setDrawerOpen(true);
   };
 
+  const updateProductQueryUrl = (productId: string | null) => {
+    try {
+      const url = new URL(window.location.href);
+      if (productId) {
+        url.searchParams.set('produto', productId);
+      } else {
+        url.searchParams.delete('produto');
+      }
+      window.history.replaceState({}, '', url.pathname + url.search);
+    } catch {
+      // ignore history errors
+    }
+  };
+
   const navigateHome = () => {
     setView('home');
     setActiveCategory('all');
+    updateProductQueryUrl(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSelectCategory = (category: ProductCategory) => {
     setActiveCategory(category);
+    updateProductQueryUrl(null);
     if (view !== 'home') {
       setView('home');
       window.setTimeout(() => {
@@ -143,6 +178,7 @@ export default function App() {
   };
 
   const handleOpenTradeIn = () => {
+    updateProductQueryUrl(null);
     if (view !== 'home') {
       setView('home');
       window.setTimeout(() => {
@@ -160,36 +196,72 @@ export default function App() {
   const handleExploreProduct = (productId: string) => {
     setActiveProductId(productId);
     setView('product');
+    updateProductQueryUrl(productId);
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
-  const handleAddToBag = (newItem: Omit<BagItem, 'id' | 'quantity'>) => {
-    const signature = `${newItem.size}-${newItem.finish}-${newItem.chip}-${newItem.memoryGb}-${newItem.storageTb}-${newItem.glass}`;
-    setBag((prev) => {
-      const existing = prev.find((item) => item.id === signature);
+  const commitAddToCart = (product: StoreProduct, quantity = 1) => {
+    setCart((prev) => {
+      const existing = prev.find((i) => i.product.id === product.id);
       if (existing) {
-        return prev.map((item) =>
-          item.id === signature
-            ? { ...item, quantity: item.quantity + 1 }
-            : item
+        return prev.map((i) =>
+          i.product.id === product.id
+            ? { ...i, quantity: i.quantity + quantity }
+            : i
         );
       }
-      return [...prev, { ...newItem, id: signature, quantity: 1 }];
+      return [...prev, { product, quantity }];
     });
+    setCartOpen(true);
   };
 
-  const handleUpdateQty = (id: string, delta: number) => {
-    setBag((prev) =>
+  const handleAddToCart = (product: StoreProduct, quantity = 1) => {
+    if (!currentUser) {
+      setPendingCartAdd({ product, quantity });
+      setAccountOpen(true);
+      return;
+    }
+    commitAddToCart(product, quantity);
+  };
+
+  const handleUpdateCartQty = (productId: string, delta: number) => {
+    setCart((prev) =>
       prev
         .map((item) =>
-          item.id === id ? { ...item, quantity: item.quantity + delta } : item
+          item.product.id === productId
+            ? { ...item, quantity: item.quantity + delta }
+            : item
         )
         .filter((item) => item.quantity > 0)
     );
   };
 
-  const handleRemoveItem = (id: string) => {
-    setBag((prev) => prev.filter((item) => item.id !== id));
+  const handleRemoveCartItem = (productId: string) => {
+    setCart((prev) => prev.filter((item) => item.product.id !== productId));
+  };
+
+  const handleAuthSuccess = (token: string, user: AuthUser) => {
+    setAuthToken(token);
+    setCurrentUser(user);
+    if (pendingCartAdd) {
+      const pending = pendingCartAdd;
+      setPendingCartAdd(null);
+      setAccountOpen(false);
+      commitAddToCart(pending.product, pending.quantity);
+      return;
+    }
+    if (user.role === 'customer') {
+      setAccountOpen(false);
+    }
+  };
+
+  const handleLogout = () => {
+    setAuthToken(null);
+    setCurrentUser(null);
+    setPendingCartAdd(null);
+    if (view === 'admin') {
+      setView('home');
+    }
   };
 
   const handleAssistanceSubmit = (e: FormEvent) => {
@@ -202,17 +274,21 @@ export default function App() {
   const activeProduct =
     liveProducts.find((p) => p.id === activeProductId) ?? liveProducts[0];
 
-  const handleOpenAdmin = () => {
-    setAccountOpen(false);
-    setView('admin');
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  };
-
-  if (view === 'admin') {
+  // Strict role guard: only verified admin sessions can view AdminDashboardView
+  if (view === 'admin' && currentUser?.role === 'admin' && authToken) {
     return (
       <MotionConfig reducedMotion="user">
         <AdminDashboardView
           products={liveProducts}
+          initialAuthToken={authToken}
+          initialAuthUser={currentUser}
+          onAuthUpdated={(nextToken, nextUser) => {
+            setAuthToken(nextToken);
+            setCurrentUser(nextUser);
+            if (!nextToken || nextUser?.role !== 'admin') {
+              setView('home');
+            }
+          }}
           onProductsChanged={setLiveProducts}
           onExitDashboard={navigateHome}
           onPreviewProductInStore={(productId) => handleExploreProduct(productId)}
@@ -225,10 +301,14 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen overflow-x-clip bg-[#05070b] text-[#f5f5f7]">
         <Navbar
-          bagCount={totalBagCount}
-          onOpenConfigurator={() => openConfigurator()}
+          cartCount={totalCartCount}
+          currentUser={currentUser}
+          onOpenCart={() => setCartOpen(true)}
           onOpenSearch={() => setSearchOpen(true)}
-          onOpenAccount={() => setAccountOpen(true)}
+          onOpenAccount={() => {
+            setPendingCartAdd(null);
+            setAccountOpen(true);
+          }}
           onOpenAssistance={() => {
             setAssistanceReady(false);
             setAssistanceOpen(true);
@@ -250,9 +330,11 @@ export default function App() {
             />
             <ProductShelfCarousel
               products={liveProducts}
+              currentUser={currentUser}
               activeCategory={activeCategory}
               onChangeCategory={setActiveCategory}
               onExploreProduct={handleExploreProduct}
+              onAddToCart={(product) => handleAddToCart(product, 1)}
               onBuyProduct={(size, finish) => openConfigurator(size, finish)}
             />
             <TradeInSection />
@@ -265,10 +347,13 @@ export default function App() {
         ) : (
           <ProductPresentationView
             activeProduct={activeProduct}
-            theme={theme}
-            onChangeTheme={setTheme}
+            allProducts={liveProducts}
+            currentUser={currentUser}
             onNavigateHome={navigateHome}
+            onSelectProduct={handleExploreProduct}
+            onAddToCart={handleAddToCart}
             onOpenConfigurator={openConfigurator}
+            onOpenTradeIn={handleOpenTradeIn}
           />
         )}
 
@@ -281,7 +366,6 @@ export default function App() {
             setAssistanceReady(false);
             setAssistanceOpen(true);
           }}
-          onOpenAdmin={handleOpenAdmin}
         />
 
         {/* Quick Search Modal */}
@@ -482,134 +566,62 @@ export default function App() {
           </div>
         )}
 
-        {/* Account & Quick Atendimento Modal */}
-        {accountOpen && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
-            onClick={() => setAccountOpen(false)}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Atendimento do Cliente AUGE"
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="gpu-layer w-full max-w-md rounded-[28px] border border-[#2b323c] bg-[#11151b] p-7 text-[#f5f5f7] shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#0071e3]/15 text-[#00a8f3]">
-                    <User className="h-5 w-5" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#00a8f3]">
-                      AUGE Notebooks · Brasília
-                    </p>
-                    <h3 className="font-display text-[21px] font-semibold text-white">
-                      Central do Cliente
-                    </h3>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setAccountOpen(false)}
-                  aria-label="Fechar central do cliente"
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1b2028] text-[#cccccc] hover:text-white"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
+        {/* Auth & Account Modal (Login, Sign Up, Admin-only Dashboard shortcut) */}
+        <AuthAccountModal
+          isOpen={accountOpen}
+          onClose={() => {
+            setAccountOpen(false);
+            setPendingCartAdd(null);
+          }}
+          authToken={authToken}
+          currentUser={currentUser}
+          cartCount={totalCartCount}
+          pendingCartNotice={Boolean(pendingCartAdd)}
+          onAuthSuccess={handleAuthSuccess}
+          onLogout={handleLogout}
+          onOpenCart={() => setCartOpen(true)}
+          onOpenTradeIn={handleOpenTradeIn}
+          onOpenAdminDashboard={() => {
+            if (currentUser?.role === 'admin' && authToken) {
+              setAccountOpen(false);
+              setView('admin');
+              window.scrollTo({ top: 0, behavior: 'auto' });
+            }
+          }}
+        />
 
-              <div className="mt-5 space-y-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAccountOpen(false);
-                    openConfigurator();
-                  }}
-                  className="flex w-full items-center justify-between rounded-2xl border border-[#2b323c] bg-[#1b2028]/70 px-4 py-3.5 text-left transition-colors hover:border-[#0071e3]"
-                >
-                  <div className="flex items-center gap-3">
-                    <ShoppingBag className="h-4 w-4 text-[#00a8f3]" />
-                    <div>
-                      <p className="text-[14px] font-semibold text-white">
-                        Minha Sacola ({totalBagCount})
-                      </p>
-                      <p className="text-[12px] text-[#86868b]">
-                        Revisar configurações e reservas
-                      </p>
-                    </div>
-                  </div>
-                  <ChevronRight className="h-4 w-4 text-[#86868b]" />
-                </button>
+        {/* Cart Drawer (Direct WhatsApp purchase with product photo, price & link) */}
+        <CartDrawer
+          isOpen={cartOpen}
+          onClose={() => setCartOpen(false)}
+          items={cart}
+          currentUser={currentUser}
+          onUpdateQty={handleUpdateCartQty}
+          onRemoveItem={handleRemoveCartItem}
+          onClearCart={() => setCart([])}
+          onOpenAuth={() => setAccountOpen(true)}
+        />
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAccountOpen(false);
-                    handleOpenTradeIn();
-                  }}
-                  className="flex w-full items-center justify-between rounded-2xl border border-[#2b323c] bg-[#1b2028]/70 px-4 py-3.5 text-left transition-colors hover:border-[#0071e3]"
-                >
-                  <div>
-                    <p className="text-[14px] font-semibold text-white">
-                      Vender ou trocar meu notebook
-                    </p>
-                    <p className="text-[12px] text-[#86868b]">
-                      Avaliação gratuita com resposta rápida
-                    </p>
-                  </div>
-                  <ChevronRight className="h-4 w-4 text-[#86868b]" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleOpenAdmin}
-                  className="flex w-full items-center justify-between rounded-2xl border border-[#2b323c] bg-[#1b2028]/70 px-4 py-3.5 text-left transition-colors hover:border-[#0071e3]"
-                >
-                  <div className="flex items-center gap-3">
-                    <LayoutDashboard className="h-4 w-4 text-[#00a8f3]" />
-                    <div>
-                      <p className="text-[14px] font-semibold text-white">
-                        Painel de Controle · ChatGPT
-                      </p>
-                      <p className="text-[12px] text-[#86868b]">
-                        Gerenciar estoque e cadastrar via API
-                      </p>
-                    </div>
-                  </div>
-                  <ChevronRight className="h-4 w-4 text-[#86868b]" />
-                </button>
-
-                <a
-                  href={buildWhatsAppLink(
-                    'Olá, equipe AUGE Notebooks! Gostaria de falar com um consultor em Brasília.'
-                  )}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex w-full items-center justify-center gap-2 rounded-full bg-[#0071e3] py-3 text-[14px] font-medium text-white hover:bg-[#0077ed]"
-                >
-                  Falar no WhatsApp agora
-                  <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                </a>
-              </div>
-            </motion.div>
-          </div>
-        )}
-
+        {/* Hardware Configurator Drawer */}
         <ConfiguratorDrawer
           isOpen={drawerOpen}
           onClose={() => setDrawerOpen(false)}
           initialSize={selectedSize}
           initialFinish={selectedFinish}
-          bag={bag}
-          onAddToBag={handleAddToBag}
-          onUpdateQty={handleUpdateQty}
-          onRemoveItem={handleRemoveItem}
-          onClearBag={() => setBag([])}
         />
+
+        {/* Floating Blue WhatsApp Icon Button (Bottom-Right Corner) */}
+        <a
+          href={buildWhatsAppLink(
+            'Olá, equipe AUGE Notebooks! Gostaria de falar com um consultor pelo WhatsApp.'
+          )}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Atendimento via WhatsApp ${WHATSAPP_DISPLAY}`}
+          className="fixed right-4 bottom-4 sm:right-6 sm:bottom-6 z-40 flex h-13 w-13 sm:h-14 sm:w-14 items-center justify-center rounded-full border border-[#38bdf8]/55 bg-[#0071e3] text-white shadow-[0_14px_34px_-6px_rgba(0,113,227,0.8)] transition-all duration-200 hover:-translate-y-1 hover:scale-105 hover:bg-[#0077ed] hover:shadow-[0_18px_42px_-4px_rgba(0,168,243,0.9)] active:scale-[0.97]"
+        >
+          <WhatsAppIcon className="h-6 w-6 sm:h-7 sm:w-7" />
+        </a>
       </div>
     </MotionConfig>
   );

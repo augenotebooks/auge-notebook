@@ -64,3 +64,12 @@ export interface IntegrationStatus {
   openApiUrl: string;
   gptActionsEndpoint: string;
 }
+
+export type UserRole = 'admin' | 'customer';
+
+export interface AuthUser {
+  id: string;
+  role: UserRole;
+  name: string;
+  email: string;
+}

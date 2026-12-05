@@ -1,4 +1,7 @@
-import { ProductCategory } from '../data/storeCatalog';
+import {
+  buildWhatsAppLink,
+  ProductCategory,
+} from '../data/storeCatalog';
 
 interface FooterProps {
   onNavigateHome?: () => void;
@@ -6,7 +9,6 @@ interface FooterProps {
   onOpenShowcase?: () => void;
   onOpenTradeIn?: () => void;
   onOpenAssistance?: () => void;
-  onOpenAdmin?: () => void;
 }
 
 export function Footer({
@@ -15,7 +17,6 @@ export function Footer({
   onOpenShowcase,
   onOpenTradeIn,
   onOpenAssistance,
-  onOpenAdmin,
 }: FooterProps) {
   return (
     <footer className="border-t border-white/[0.08] bg-[#05070b] text-[#a1a1a6] px-4 sm:px-6 py-12 sm:py-16">
@@ -28,7 +29,15 @@ export function Footer({
             className="h-10 sm:h-12 w-auto object-contain drop-shadow-[0_0_12px_rgba(0,168,243,0.28)]"
           />
           <p className="hidden sm:block text-[13px] text-[#86868b]">
-            Brasília / DF · Compra Segura · Retirada na Loja · Suporte Especializado
+            Brasília / DF · Compra Segura ·{' '}
+            <a
+              href={buildWhatsAppLink('Olá, equipe AUGE Notebooks! Gostaria de falar com um consultor.')}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#00a8f3] hover:underline"
+            >
+              Atendimento via WhatsApp
+            </a>
           </p>
         </div>
 
@@ -199,17 +208,6 @@ export function Footer({
                   Voltar ao topo
                 </a>
               </li>
-              {onOpenAdmin && (
-                <li>
-                  <button
-                    type="button"
-                    onClick={onOpenAdmin}
-                    className="hover:text-white hover:underline text-left"
-                  >
-                    Painel de Controle
-                  </button>
-                </li>
-              )}
             </ul>
           </div>
         </div>

@@ -6,9 +6,11 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { INITIAL_STORE_PRODUCTS } from './server/seedCatalog.ts';
 import type {
   AdminActivityItem,
+  AuthUser,
   ProductCategory,
   StoreProduct,
   UsageArea,
+  UserRole,
 } from './src/types/catalog.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -39,10 +41,26 @@ const VALID_AREAS: Record<Exclude<UsageArea, 'all'>, string> = {
   mobilidade: 'Smartphones & Mobilidade',
 };
 
+interface PersistedCustomer {
+  id: string;
+  name: string;
+  email: string;
+  passwordHash: string;
+  createdAt: string;
+}
+
+interface PersistedAdminAccount {
+  email: string;
+  passwordHash: string;
+  updatedAt?: string;
+}
+
 interface PersistedStore {
   products: StoreProduct[];
   activities: AdminActivityItem[];
   adminPasswordHash: string | null;
+  adminAccount: PersistedAdminAccount | null;
+  customers: PersistedCustomer[];
   gptActionsTokenHash: string | null;
 }
 
@@ -67,6 +85,8 @@ function readStore(): PersistedStore {
         },
       ],
       adminPasswordHash: null,
+      adminAccount: null,
+      customers: [],
       gptActionsTokenHash: null,
     };
     fs.writeFileSync(STORE_FILE, JSON.stringify(initial, null, 2), 'utf8');
@@ -76,6 +96,23 @@ function readStore(): PersistedStore {
   try {
     const raw = fs.readFileSync(STORE_FILE, 'utf8');
     const parsed = JSON.parse(raw) as Partial<PersistedStore>;
+    const adminAccount =
+      parsed.adminAccount &&
+      typeof parsed.adminAccount.email === 'string' &&
+      typeof parsed.adminAccount.passwordHash === 'string'
+        ? parsed.adminAccount
+        : null;
+    const customers = Array.isArray(parsed.customers)
+      ? parsed.customers.filter(
+          (c): c is PersistedCustomer =>
+            Boolean(c) &&
+            typeof c.id === 'string' &&
+            typeof c.name === 'string' &&
+            typeof c.email === 'string' &&
+            typeof c.passwordHash === 'string'
+        )
+      : [];
+
     return {
       products: Array.isArray(parsed.products)
         ? parsed.products
@@ -85,6 +122,8 @@ function readStore(): PersistedStore {
         typeof parsed.adminPasswordHash === 'string'
           ? parsed.adminPasswordHash
           : null,
+      adminAccount,
+      customers,
       gptActionsTokenHash:
         typeof parsed.gptActionsTokenHash === 'string'
           ? parsed.gptActionsTokenHash
@@ -95,6 +134,8 @@ function readStore(): PersistedStore {
       products: INITIAL_STORE_PRODUCTS,
       activities: [],
       adminPasswordHash: null,
+      adminAccount: null,
+      customers: [],
       gptActionsTokenHash: null,
     };
   }
@@ -105,6 +146,15 @@ function writeStore(data: PersistedStore): void {
   const tmpFile = `${STORE_FILE}.${crypto.randomUUID()}.tmp`;
   fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), 'utf8');
   fs.renameSync(tmpFile, STORE_FILE);
+}
+
+function normalizeEmail(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().toLowerCase().slice(0, 120);
+}
+
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
 }
 
 function hashPassword(password: string): string {
@@ -127,10 +177,13 @@ function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-function createSessionToken(): string {
+function createSessionToken(user: AuthUser): string {
   const payload = Buffer.from(
     JSON.stringify({
-      role: 'admin',
+      id: user.id,
+      role: user.role,
+      email: user.email,
+      name: user.name,
       exp: Date.now() + 1000 * 60 * 60 * 12,
       nonce: crypto.randomBytes(8).toString('hex'),
     })
@@ -142,9 +195,9 @@ function createSessionToken(): string {
   return `${payload}.${sig}`;
 }
 
-function verifySessionToken(token: string): boolean {
+function verifySessionToken(token: string): AuthUser | null {
   const dot = token.indexOf('.');
-  if (dot <= 0) return false;
+  if (dot <= 0) return null;
   const payload = token.slice(0, dot);
   const sig = token.slice(dot + 1);
   const expectedSig = crypto
@@ -154,20 +207,36 @@ function verifySessionToken(token: string): boolean {
 
   const sigBuf = Buffer.from(sig);
   const expBuf = Buffer.from(expectedSig);
-  if (sigBuf.length !== expBuf.length) return false;
-  if (!crypto.timingSafeEqual(sigBuf, expBuf)) return false;
+  if (sigBuf.length !== expBuf.length) return null;
+  if (!crypto.timingSafeEqual(sigBuf, expBuf)) return null;
 
   try {
     const parsed = JSON.parse(
       Buffer.from(payload, 'base64url').toString('utf8')
-    ) as { role?: string; exp?: number };
-    return (
-      parsed.role === 'admin' &&
-      typeof parsed.exp === 'number' &&
-      parsed.exp > Date.now()
-    );
+    ) as {
+      id?: string;
+      role?: UserRole;
+      email?: string;
+      name?: string;
+      exp?: number;
+    };
+    if (
+      (parsed.role !== 'admin' && parsed.role !== 'customer') ||
+      typeof parsed.email !== 'string' ||
+      typeof parsed.name !== 'string' ||
+      typeof parsed.exp !== 'number' ||
+      parsed.exp <= Date.now()
+    ) {
+      return null;
+    }
+    return {
+      id: typeof parsed.id === 'string' ? parsed.id : 'user',
+      role: parsed.role,
+      email: parsed.email,
+      name: parsed.name,
+    };
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -417,8 +486,13 @@ function requireAdminAuth(req: Request, res: Response, next: NextFunction): void
     return;
   }
   const token = authHeader.slice(7).trim();
-  if (!verifySessionToken(token)) {
+  const user = verifySessionToken(token);
+  if (!user) {
     res.status(401).json({ error: 'Sessão expirada ou inválida.' });
+    return;
+  }
+  if (user.role !== 'admin') {
+    res.status(403).json({ error: 'Acesso restrito ao administrador.' });
     return;
   }
   next();
@@ -505,79 +579,306 @@ async function startServer(): Promise<void> {
     res.json({ products: store.products });
   });
 
-  // ── Admin Auth (Env passcode or first-run scrypt claim) ──────────────────
+  // ── Unified Auth (Admin & Customer Accounts) ─────────────────────────────
   app.get('/api/auth/status', (req, res) => {
     const store = readStore();
     const envPass = process.env.AUGE_ADMIN_PASSCODE?.trim() || '';
-    const hasConfiguredPassword = Boolean(envPass || store.adminPasswordHash);
+    const hasAdminConfigured = Boolean(envPass || store.adminAccount);
     const authHeader = req.headers.authorization;
-    const authenticated =
-      Boolean(authHeader?.startsWith('Bearer ')) &&
-      verifySessionToken(authHeader!.slice(7).trim());
+    const sessionUser = authHeader?.startsWith('Bearer ')
+      ? verifySessionToken(authHeader.slice(7).trim())
+      : null;
 
     res.json({
-      authenticated,
-      needsInitialSetup: !hasConfiguredPassword,
+      authenticated: Boolean(sessionUser),
+      user: sessionUser,
+      needsAdminSetup: !hasAdminConfigured,
       usingEnvPasscode: Boolean(envPass),
     });
   });
 
-  app.post('/api/auth/setup', (req, res) => {
+  app.post('/api/auth/admin-setup', (req, res) => {
     const envPass = process.env.AUGE_ADMIN_PASSCODE?.trim();
     if (envPass) {
       res.status(409).json({
-        error: 'A senha administrativa já está definida via variável de ambiente.',
+        error: 'O acesso administrativo já está configurado no servidor.',
       });
       return;
     }
     const store = readStore();
-    if (store.adminPasswordHash) {
-      res.status(409).json({ error: 'O acesso administrativo já foi configurado.' });
+    if (store.adminAccount) {
+      res.status(409).json({
+        error: 'A conta administrativa já foi ativada.',
+      });
       return;
     }
-    const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+
+    const email = normalizeEmail(req.body?.email);
+    const password =
+      typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+
+    if (!isValidEmail(email)) {
+      res.status(400).json({ error: 'Informe um e-mail administrativo válido.' });
+      return;
+    }
     if (password.length < 6 || password.length > 128) {
-      res.status(400).json({ error: 'Defina uma senha com no mínimo 6 caracteres.' });
+      res
+        .status(400)
+        .json({ error: 'Defina uma senha com no mínimo 6 caracteres.' });
       return;
     }
-    store.adminPasswordHash = hashPassword(password);
+    if (store.customers.some((c) => c.email === email)) {
+      res.status(409).json({
+        error: 'Este e-mail já está cadastrado como cliente. Use outro e-mail.',
+      });
+      return;
+    }
+
+    store.adminAccount = {
+      email,
+      passwordHash: hashPassword(password),
+      updatedAt: new Date().toISOString(),
+    };
+    store.adminPasswordHash = null;
     appendActivity(store, {
       source: 'system',
-      action: 'Acesso administrativo ativado',
-      productName: 'Painel AUGE',
-      summary: 'Senha inicial do painel registrada com segurança no servidor.',
+      action: 'Administrador configurado',
+      productName: 'Conta Admin AUGE',
+      summary: `Conta administrativa registrada com segurança.`,
     });
     writeStore(store);
-    res.json({ token: createSessionToken() });
+
+    const adminUser: AuthUser = {
+      id: 'admin',
+      role: 'admin',
+      name: 'Administrador AUGE',
+      email,
+    };
+    res.status(201).json({
+      token: createSessionToken(adminUser),
+      user: adminUser,
+    });
+  });
+
+  app.post('/api/auth/register', (req, res) => {
+    const store = readStore();
+    const name = cleanText(req.body?.name, 80);
+    const email = normalizeEmail(req.body?.email);
+    const password =
+      typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+
+    if (name.length < 2) {
+      res.status(400).json({ error: 'Informe seu nome completo.' });
+      return;
+    }
+    if (!isValidEmail(email)) {
+      res.status(400).json({ error: 'Informe um endereço de e-mail válido.' });
+      return;
+    }
+    if (password.length < 6 || password.length > 128) {
+      res
+        .status(400)
+        .json({ error: 'A senha deve ter pelo menos 6 caracteres.' });
+      return;
+    }
+
+    const envAdminEmail = normalizeEmail(
+      process.env.AUGE_ADMIN_EMAIL || 'admin@augenotebooks.com.br'
+    );
+    const conflictsWithAdmin =
+      (process.env.AUGE_ADMIN_PASSCODE?.trim() && email === envAdminEmail) ||
+      store.adminAccount?.email === email;
+
+    if (conflictsWithAdmin || store.customers.some((c) => c.email === email)) {
+      res
+        .status(409)
+        .json({ error: 'Este e-mail já possui cadastro. Faça login.' });
+      return;
+    }
+
+    const newCustomer: PersistedCustomer = {
+      id: `cust-${crypto.randomUUID().slice(0, 8)}`,
+      name,
+      email,
+      passwordHash: hashPassword(password),
+      createdAt: new Date().toISOString(),
+    };
+    store.customers.push(newCustomer);
+    writeStore(store);
+
+    const user: AuthUser = {
+      id: newCustomer.id,
+      role: 'customer',
+      name: newCustomer.name,
+      email: newCustomer.email,
+    };
+    res.status(201).json({
+      token: createSessionToken(user),
+      user,
+    });
   });
 
   app.post('/api/auth/login', (req, res) => {
-    const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
-    if (!password) {
-      res.status(400).json({ error: 'Informe a senha administrativa.' });
+    const email = normalizeEmail(req.body?.email);
+    const password =
+      typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+
+    if (!isValidEmail(email) || !password) {
+      res.status(400).json({ error: 'Informe seu e-mail e senha.' });
       return;
     }
+
+    const store = readStore();
     const envPass = process.env.AUGE_ADMIN_PASSCODE?.trim();
-    if (envPass) {
+    const envAdminEmail = normalizeEmail(
+      process.env.AUGE_ADMIN_EMAIL || 'admin@augenotebooks.com.br'
+    );
+
+    if (envPass && email === envAdminEmail) {
       const a = Buffer.from(password);
       const b = Buffer.from(envPass);
-      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-        res.status(401).json({ error: 'Senha incorreta.' });
+      if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+        const adminUser: AuthUser = {
+          id: 'admin',
+          role: 'admin',
+          name: 'Administrador AUGE',
+          email: envAdminEmail,
+        };
+        res.json({
+          token: createSessionToken(adminUser),
+          user: adminUser,
+        });
         return;
       }
-      res.json({ token: createSessionToken() });
+      res.status(401).json({ error: 'E-mail ou senha incorretos.' });
       return;
     }
+
+    if (store.adminAccount && email === store.adminAccount.email) {
+      if (verifyPasswordHash(password, store.adminAccount.passwordHash)) {
+        const adminUser: AuthUser = {
+          id: 'admin',
+          role: 'admin',
+          name: 'Administrador AUGE',
+          email: store.adminAccount.email,
+        };
+        res.json({
+          token: createSessionToken(adminUser),
+          user: adminUser,
+        });
+        return;
+      }
+      res.status(401).json({ error: 'E-mail ou senha incorretos.' });
+      return;
+    }
+
+    const customer = store.customers.find((c) => c.email === email);
+    if (customer && verifyPasswordHash(password, customer.passwordHash)) {
+      const user: AuthUser = {
+        id: customer.id,
+        role: 'customer',
+        name: customer.name,
+        email: customer.email,
+      };
+      res.json({
+        token: createSessionToken(user),
+        user,
+      });
+      return;
+    }
+
+    res.status(401).json({ error: 'E-mail ou senha incorretos.' });
+  });
+
+  // ── Admin Credentials Update (Email & Password inside Dashboard) ─────────
+  app.put('/api/admin/credentials', requireAdminAuth, (req, res) => {
+    const envPass = process.env.AUGE_ADMIN_PASSCODE?.trim();
     const store = readStore();
-    if (!store.adminPasswordHash) {
-      res.status(400).json({ error: 'Configure a senha inicial primeiro.' });
+    const currentPassword =
+      typeof req.body?.currentPassword === 'string'
+        ? req.body.currentPassword.trim()
+        : '';
+    const newEmail = normalizeEmail(req.body?.newEmail);
+    const newPassword =
+      typeof req.body?.newPassword === 'string'
+        ? req.body.newPassword.trim()
+        : '';
+
+    if (!currentPassword) {
+      res.status(400).json({ error: 'Informe sua senha atual para confirmar.' });
       return;
     }
-    if (!verifyPasswordHash(password, store.adminPasswordHash)) {
-      res.status(401).json({ error: 'Senha incorreta.' });
+    if (!isValidEmail(newEmail)) {
+      res.status(400).json({ error: 'Informe um novo e-mail válido.' });
       return;
     }
-    res.json({ token: createSessionToken() });
+    if (newPassword && (newPassword.length < 6 || newPassword.length > 128)) {
+      res
+        .status(400)
+        .json({ error: 'A nova senha deve ter entre 6 e 128 caracteres.' });
+      return;
+    }
+
+    // Verify current password against active admin credential
+    let currentValid = false;
+    if (envPass) {
+      const a = Buffer.from(currentPassword);
+      const b = Buffer.from(envPass);
+      currentValid = a.length === b.length && crypto.timingSafeEqual(a, b);
+    } else if (store.adminAccount) {
+      currentValid = verifyPasswordHash(
+        currentPassword,
+        store.adminAccount.passwordHash
+      );
+    }
+
+    if (!currentValid) {
+      res.status(401).json({ error: 'Senha atual incorreta.' });
+      return;
+    }
+
+    if (store.customers.some((c) => c.email === newEmail)) {
+      res.status(409).json({
+        error: 'Este e-mail já está em uso por uma conta de cliente.',
+      });
+      return;
+    }
+
+    if (envPass && newPassword) {
+      res.status(400).json({
+        error:
+          'A senha fixa está controlada por variável de ambiente (AUGE_ADMIN_PASSCODE). Remova a variável ou atualize-a nos Secrets.',
+      });
+      return;
+    }
+
+    const updatedHash = newPassword
+      ? hashPassword(newPassword)
+      : store.adminAccount?.passwordHash || hashPassword(currentPassword);
+
+    store.adminAccount = {
+      email: newEmail,
+      passwordHash: updatedHash,
+      updatedAt: new Date().toISOString(),
+    };
+    appendActivity(store, {
+      source: 'system',
+      action: 'Credenciais admin atualizadas',
+      productName: 'Segurança AUGE',
+      summary: 'E-mail ou senha administrativa alterados no painel.',
+    });
+    writeStore(store);
+
+    const updatedUser: AuthUser = {
+      id: 'admin',
+      role: 'admin',
+      name: 'Administrador AUGE',
+      email: newEmail,
+    };
+    res.json({
+      token: createSessionToken(updatedUser),
+      user: updatedUser,
+    });
   });
 
   // ── Protected Admin Overview & Integrations ──────────────────────────────

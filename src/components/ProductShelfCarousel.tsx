@@ -11,7 +11,6 @@ import {
 import { motion, useTransform } from 'motion/react';
 import { FinishId, ScreenSize } from '../data/augeCatalog';
 import {
-  buildWhatsAppLink,
   CATEGORY_TABS,
   ProductCategory,
   STORE_PRODUCTS,
@@ -19,23 +18,35 @@ import {
   USAGE_AREAS,
   UsageArea,
 } from '../data/storeCatalog';
+import type { AuthUser } from '../types/catalog';
 import { useSmoothScrollProgress } from '../hooks/useSmoothScrollMotion';
+import {
+  buildDirectProductWhatsAppLink,
+  buildProductShareUrl,
+  resolveAbsoluteImageUrl,
+} from './CartDrawer';
 import { HardwareVisual } from './HardwareVisual';
 import { ResilientImage } from './ResilientImage';
+import { ShoppingCart } from 'lucide-react';
+import { buildWhatsAppLink } from '../data/storeCatalog';
 
 interface ProductShelfCarouselProps {
   products?: StoreProduct[];
+  currentUser?: AuthUser | null;
   activeCategory: ProductCategory;
   onChangeCategory: (category: ProductCategory) => void;
   onExploreProduct: (productId: string) => void;
+  onAddToCart: (product: StoreProduct) => void;
   onBuyProduct: (size: ScreenSize, finish: FinishId) => void;
 }
 
 export function ProductShelfCarousel({
   products = STORE_PRODUCTS,
+  currentUser = null,
   activeCategory,
   onChangeCategory,
   onExploreProduct,
+  onAddToCart,
   onBuyProduct,
 }: ProductShelfCarouselProps) {
   const [selectedSubfolder, setSelectedSubfolder] = useState<string>('all');
@@ -118,10 +129,15 @@ export function ProductShelfCarousel({
   };
 
   const getInquiryMessage = (product: StoreProduct) => {
+    const productUrl = buildProductShareUrl(product.id);
+    const imageUrl = resolveAbsoluteImageUrl(product.photoSrc);
+    const customerLine = currentUser
+      ? `\nCliente: ${currentUser.name} (${currentUser.email})`
+      : '';
     const extra = customInquiryNote.trim()
       ? `\nObservação: ${customInquiryNote.trim()}`
       : '';
-    return `Olá, equipe AUGE Notebooks! Tenho interesse no *${product.name}* (${product.conditionTag}) anunciado por *${product.priceLabel}*.${product.secondaryPriceLabel ? ` Também gostaria de saber sobre o valor de ${product.secondaryPriceLabel}.` : ''} Ainda está disponível?${extra}`;
+    return `Olá, equipe AUGE Notebooks! Tenho interesse no *${product.name}* (${product.conditionTag}) anunciado por *${product.priceLabel}*.${product.secondaryPriceLabel ? ` Também gostaria de saber sobre o valor de ${product.secondaryPriceLabel}.` : ''}${customerLine}\nLink do produto: ${productUrl}\nImagem: ${imageUrl}${extra}`;
   };
 
   const handleCopyMessage = async (product: StoreProduct) => {
@@ -321,8 +337,8 @@ export function ProductShelfCarousel({
                     <div>
                       <button
                         type="button"
-                        onClick={() => setDetailProduct(product)}
-                        aria-label={`Ver detalhes de ${product.name}`}
+                        onClick={() => onExploreProduct(product.id)}
+                        aria-label={`Abrir página de ${product.name}`}
                         className="w-full text-left focus-visible:rounded-[22px]"
                       >
                         <HardwareVisual
@@ -365,10 +381,14 @@ export function ProductShelfCarousel({
                         {product.conditionTag}
                       </p>
 
-                      {/* Product Name */}
-                      <h3 className="mt-1 px-1 font-display text-[21px] font-semibold leading-[1.2] tracking-[-0.02em] text-[#1d1d1f] dark:text-white">
+                      {/* Product Name (clickable to open full presentation) */}
+                      <button
+                        type="button"
+                        onClick={() => onExploreProduct(product.id)}
+                        className="mt-1 px-1 text-left font-display text-[21px] font-semibold leading-[1.2] tracking-[-0.02em] text-[#1d1d1f] dark:text-white transition-colors hover:text-[#00a8f3]"
+                      >
                         {product.name}
-                      </h3>
+                      </button>
 
                       {/* Price Line */}
                       <div className="mt-2 min-h-[48px] px-1 tabular-nums">
@@ -384,21 +404,37 @@ export function ProductShelfCarousel({
                     </div>
 
                     <div className="mt-4 px-1">
-                      <button
-                        type="button"
-                        onClick={() => setDetailProduct(product)}
-                        className="inline-flex items-center gap-1 text-[13px] font-medium text-[#1d1d1f] hover:text-[var(--color-apple-blue)] dark:text-[#e5e5ea] dark:hover:text-[var(--color-link-blue)]"
-                      >
-                        <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                        Ver detalhes
-                      </button>
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onExploreProduct(product.id)}
+                          className="inline-flex items-center gap-1 text-[13px] font-medium text-[#e5e5ea] hover:text-[#00a8f3]"
+                        >
+                          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          Ver detalhes
+                        </button>
+
+                        <a
+                          href={buildDirectProductWhatsAppLink(
+                            product,
+                            1,
+                            currentUser
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[12.5px] font-medium text-[#00a8f3] hover:underline whitespace-nowrap shrink-0"
+                        >
+                          Comprar direto
+                        </a>
+                      </div>
 
                       <button
                         type="button"
-                        onClick={() => openWhatsAppSheet(product)}
+                        onClick={() => onAddToCart(product)}
                         className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-[var(--color-apple-blue)] px-4 py-2.5 text-[14px] font-medium text-white whitespace-nowrap shrink-0 transition-colors duration-150 hover:bg-[#0077ed] active:scale-[0.99]"
                       >
-                        Consultar pelo WhatsApp
+                        <ShoppingCart className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        Adicionar ao carrinho
                       </button>
                     </div>
                   </article>
@@ -546,7 +582,7 @@ export function ProductShelfCarousel({
                       }}
                       className="text-[13px] font-medium text-[#424245] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-white hover:underline"
                     >
-                      Reservar na sacola
+                      Configurar equipamento
                     </button>
                   </div>
                 </div>
