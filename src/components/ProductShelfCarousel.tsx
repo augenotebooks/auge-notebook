@@ -24,6 +24,7 @@ import { HardwareVisual } from './HardwareVisual';
 import { ResilientImage } from './ResilientImage';
 
 interface ProductShelfCarouselProps {
+  products?: StoreProduct[];
   activeCategory: ProductCategory;
   onChangeCategory: (category: ProductCategory) => void;
   onExploreProduct: (productId: string) => void;
@@ -31,6 +32,7 @@ interface ProductShelfCarouselProps {
 }
 
 export function ProductShelfCarousel({
+  products = STORE_PRODUCTS,
   activeCategory,
   onChangeCategory,
   onExploreProduct,
@@ -78,10 +80,10 @@ export function ProductShelfCarousel({
 
   const availableSubfolders =
     activeCategory === 'all'
-      ? Array.from(new Set(STORE_PRODUCTS.map((p) => p.subfolder)))
+      ? Array.from(new Set(products.map((p) => p.subfolder)))
       : currentCategoryTab.subfolders;
 
-  const filteredProducts = STORE_PRODUCTS.filter((product) => {
+  const filteredProducts = products.filter((product) => {
     if (
       activeCategory !== 'all' &&
       !product.categories.includes(activeCategory)
@@ -133,31 +135,43 @@ export function ProductShelfCarousel({
     }
   };
 
+  const categoryTabLabel =
+    CATEGORY_TABS.find((t) => t.id === activeCategory)?.label ?? 'Categoria';
+  const isConsultativeCategory = [
+    'monitores',
+    'impressoras',
+    'smart-tvs',
+    'acessorios',
+  ].includes(activeCategory);
+
   return (
     <section
       ref={sectionRef}
       id="categorias"
-      className="contain-section bg-white dark:bg-black pt-8 pb-16 md:pt-10 md:pb-24 px-4 sm:px-6"
+      className="contain-section border-t border-white/[0.06] bg-[#05070b] pt-10 pb-14 md:pt-16 md:pb-24 px-4 sm:px-6 text-[#f5f5f7]"
     >
-      <div className="mx-auto max-w-[1280px]">
+      <div className="mx-auto max-w-[1380px]">
         {/* Section Heading */}
-        <div className="mb-8 flex flex-col gap-3 px-2 md:flex-row md:items-end md:justify-between">
+        <div className="mb-6 sm:mb-8 flex flex-col gap-2.5 sm:gap-3 px-0.5 md:flex-row md:items-end md:justify-between">
           <div>
-            <h2 className="font-display text-[36px] sm:text-[48px] font-semibold leading-[1.08] tracking-[-0.03em] text-[#1d1d1f] dark:text-white">
+            <p className="text-[11px] sm:text-[12px] font-semibold uppercase tracking-[0.16em] text-[#00a8f3]">
+              Estoque &amp; Curadoria
+            </p>
+            <h2 className="mt-1 font-display text-[28px] sm:text-[42px] lg:text-[46px] font-semibold leading-[1.08] tracking-[-0.03em] text-[#f5f5f7]">
               Novidades e ofertas.
             </h2>
           </div>
-          <p className="max-w-sm text-[15px] leading-[1.45] text-[#6e6e73] dark:text-[var(--color-ash-gray)]">
-            Escolha uma categoria e consulte com nossa equipe as opções disponíveis hoje.
+          <p className="max-w-sm text-[13.5px] sm:text-[15px] leading-[1.48] text-[#86868b]">
+            Escolha uma categoria e consulte com nossa equipe as opções disponíveis hoje em Brasília.
           </p>
         </div>
 
-        {/* Main Categories Bar */}
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-4 px-2">
+        {/* Main Categories Bar: Sleek Horizontal Scroll on Mobile (Zero Oval Balloon) */}
+        <div className="mb-4 sm:mb-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 sm:gap-4">
           <div
             role="tablist"
             aria-label="Categorias do estoque"
-            className="inline-flex flex-wrap items-center gap-1 rounded-full bg-[var(--color-silk)] dark:bg-[var(--color-charcoal)] p-1.5 border border-black/[0.06] dark:border-white/[0.08]"
+            className="flex w-full lg:w-auto flex-nowrap lg:flex-wrap items-center gap-1 overflow-x-auto lg:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-full bg-[#11151b] p-1.5 border border-[#2b323c]"
           >
             {CATEGORY_TABS.map((tab) => {
               const active = tab.id === activeCategory;
@@ -173,10 +187,10 @@ export function ProductShelfCarousel({
                       trackRef.current.scrollTo({ left: 0, behavior: 'smooth' });
                     }
                   }}
-                  className={`rounded-full px-5 py-2 text-[14px] font-medium whitespace-nowrap shrink-0 transition-colors duration-150 ${
+                  className={`rounded-full px-3.5 sm:px-4 py-1.5 text-[12.5px] sm:text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors duration-150 ${
                     active
-                      ? 'bg-[#1d1d1f] text-white dark:bg-[#f5f5f7] dark:text-[#1d1d1f]'
-                      : 'text-[#424245] hover:text-[#1d1d1f] dark:text-[#cccccc] dark:hover:text-white'
+                      ? 'bg-[#0071e3] text-white shadow-[0_0_14px_rgba(0,113,227,0.45)]'
+                      : 'text-[#a1a7b3] hover:text-white hover:bg-white/[0.06]'
                   }`}
                 >
                   {tab.label}
@@ -185,15 +199,15 @@ export function ProductShelfCarousel({
             })}
           </div>
 
-          <p className="text-[13px] text-[#6e6e73] dark:text-[var(--color-ash-gray)] tabular-nums">
+          <p className="px-0.5 text-[12px] sm:text-[13px] text-[#86868b] tabular-nums">
             {filteredProducts.length} itens · {totalUnitsInView} unidades em estoque
           </p>
         </div>
 
-        {/* Subfolders & Usage Areas Filter Row */}
-        <div className="mb-10 flex flex-col gap-3 border-y border-black/[0.06] dark:border-white/[0.08] py-4 px-2 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="mr-1 text-[12px] font-medium text-[#6e6e73] dark:text-[var(--color-ash-gray)]">
+        {/* Subfolders & Usage Areas Filter Row: Compact Single-Row Horizontal Scroll on Mobile */}
+        <div className="mb-7 sm:mb-10 flex flex-col gap-3 border-y border-white/[0.07] py-3 sm:py-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 lg:overflow-visible lg:flex-wrap lg:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <span className="mr-0.5 shrink-0 text-[12px] font-medium text-[#86868b]">
               Subpastas:
             </span>
             <button
@@ -201,8 +215,8 @@ export function ProductShelfCarousel({
               onClick={() => setSelectedSubfolder('all')}
               className={`rounded-lg px-3 py-1.5 text-[12px] font-medium whitespace-nowrap shrink-0 transition-colors duration-150 ${
                 selectedSubfolder === 'all'
-                  ? 'bg-[#1d1d1f] text-white dark:bg-white dark:text-[#1d1d1f]'
-                  : 'bg-[var(--color-silk)] text-[#424245] hover:text-[#1d1d1f] dark:bg-[#1d1d1f] dark:text-[#cccccc] dark:hover:text-white'
+                  ? 'bg-[#f5f5f7] text-[#05070b]'
+                  : 'bg-[#11151b] text-[#cccccc] border border-[#2b323c] hover:text-white'
               }`}
             >
               Todas
@@ -214,8 +228,8 @@ export function ProductShelfCarousel({
                 onClick={() => setSelectedSubfolder(sub)}
                 className={`rounded-lg px-3 py-1.5 text-[12px] font-medium whitespace-nowrap shrink-0 transition-colors duration-150 ${
                   selectedSubfolder === sub
-                    ? 'bg-[#1d1d1f] text-white dark:bg-white dark:text-[#1d1d1f]'
-                    : 'bg-[var(--color-silk)] text-[#424245] hover:text-[#1d1d1f] dark:bg-[#1d1d1f] dark:text-[#cccccc] dark:hover:text-white'
+                    ? 'bg-[#f5f5f7] text-[#05070b]'
+                    : 'bg-[#11151b] text-[#cccccc] border border-[#2b323c] hover:text-white'
                 }`}
               >
                 {sub}
@@ -223,10 +237,10 @@ export function ProductShelfCarousel({
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <label
               htmlFor="area-select"
-              className="text-[12px] font-medium text-[#6e6e73] dark:text-[var(--color-ash-gray)]"
+              className="text-[12px] font-medium text-[#86868b] shrink-0"
             >
               Área:
             </label>
@@ -234,7 +248,7 @@ export function ProductShelfCarousel({
               id="area-select"
               value={selectedArea}
               onChange={(e) => setSelectedArea(e.target.value as UsageArea)}
-              className="rounded-lg border border-black/[0.1] bg-[var(--color-silk)] px-3 py-1.5 text-[12px] font-medium text-[#1d1d1f] dark:border-white/[0.12] dark:bg-[#1d1d1f] dark:text-[#f5f5f7]"
+              className="w-full sm:w-auto rounded-lg border border-[#2b323c] bg-[#11151b] px-3 py-1.5 text-[12px] font-medium text-[#f5f5f7]"
             >
               {USAGE_AREAS.map((area) => (
                 <option key={area.id} value={area.id}>
@@ -245,29 +259,56 @@ export function ProductShelfCarousel({
           </div>
         </div>
 
-        {/* Horizontal Product Carousel */}
+        {/* Horizontal Product Carousel or Consultative Category Card */}
         {filteredProducts.length === 0 ? (
-          <div className="rounded-[var(--radius-card)] border border-black/[0.06] bg-[var(--color-silk)] dark:border-white/[0.08] dark:bg-[#1d1d1f] py-16 px-6 text-center">
-            <p className="font-display text-[20px] font-semibold text-[#1d1d1f] dark:text-white">
-              Nenhum item encontrado nesta combinação de subpasta e área.
+          <div className="rounded-[var(--radius-card)] border border-[#2b323c] bg-gradient-to-br from-[#0a0f18] via-[#11151b] to-[#0b1322] py-14 px-6 text-center">
+            <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#00a8f3]">
+              {isConsultativeCategory
+                ? `Curadoria ${categoryTabLabel} · Brasília`
+                : 'Filtro aplicado'}
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                onChangeCategory('all');
-                setSelectedSubfolder('all');
-                setSelectedArea('all');
-              }}
-              className="mt-5 rounded-full bg-[var(--color-apple-blue)] px-5 py-2 text-[14px] font-medium text-white hover:bg-[#0077ed]"
-            >
-              Limpar filtros do estoque
-            </button>
+            <h3 className="mt-2 font-display text-[24px] sm:text-[28px] font-semibold text-white">
+              {isConsultativeCategory
+                ? `${categoryTabLabel} sob consulta e encomenda direta.`
+                : 'Nenhum item encontrado nesta combinação de subpasta e área.'}
+            </h3>
+            <p className="mx-auto mt-2.5 max-w-xl text-[14px] leading-[1.55] text-[#9ca3af]">
+              {isConsultativeCategory
+                ? `Temos fornecedores homologados e modelos selecionados em ${categoryTabLabel.toLowerCase()}. Fale direto com a equipe AUGE para consultar disponibilidade imediata em Brasília.`
+                : 'Limpe os filtros ativos para visualizar todos os notebooks, MacBooks, computadores e smartphones em estoque.'}
+            </p>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              {isConsultativeCategory && (
+                <a
+                  href={buildWhatsAppLink(
+                    `Olá, equipe AUGE Notebooks! Gostaria de consultar modelos disponíveis na categoria ${categoryTabLabel}.`
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#0071e3] px-6 py-2.5 text-[14px] font-medium text-white transition-colors hover:bg-[#0077ed]"
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                  Consultar {categoryTabLabel} no WhatsApp
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  onChangeCategory('all');
+                  setSelectedSubfolder('all');
+                  setSelectedArea('all');
+                }}
+                className="rounded-full border border-[#2b323c] bg-[#1b2028] px-5 py-2.5 text-[14px] font-medium text-[#f5f5f7] transition-colors hover:border-white/30 hover:bg-[#232a35]"
+              >
+                Ver todo o estoque
+              </button>
+            </div>
           </div>
         ) : (
           <motion.div style={{ y: shelfY }} className="gpu-layer">
             <div
               ref={trackRef}
-              className="flex gap-6 overflow-x-auto pb-6 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="flex gap-4 sm:gap-6 overflow-x-auto pb-5 sm:pb-6 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               {filteredProducts.map((product) => {
                 const swatchIndex = selectedSwatches[product.id] ?? 0;
@@ -275,7 +316,7 @@ export function ProductShelfCarousel({
                 return (
                   <article
                     key={product.id}
-                    className="group flex w-[288px] sm:w-[305px] shrink-0 snap-start flex-col justify-between rounded-[var(--radius-card)] border border-black/[0.06] bg-[var(--color-silk)] dark:border-white/[0.08] dark:bg-[#141416] p-4 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1"
+                    className="group flex w-[266px] sm:w-[305px] shrink-0 snap-start flex-col justify-between rounded-[var(--radius-card)] border border-[#2b323c] bg-[#11151b] p-3.5 sm:p-4 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:border-[#0071e3]/60 hover:bg-[#151a22]"
                   >
                     <div>
                       <button

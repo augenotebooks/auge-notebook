@@ -117,19 +117,19 @@ export function TradeInSection() {
   return (
     <section
       id="compramos-seu-notebook"
-      className="contain-section bg-white dark:bg-black py-20 md:py-28 px-4 sm:px-6"
+      className="contain-section border-t border-white/[0.06] bg-[#05070b] py-12 md:py-24 px-4 sm:px-6"
     >
-      <div className="mx-auto max-w-[1160px] space-y-6">
-        {/* Trade-In Card following existing White & Cinema Apple Surface Design */}
-        <div className="rounded-[var(--radius-card)] border border-black/[0.06] bg-[var(--color-silk)] dark:border-white/[0.1] dark:bg-[#111113] p-6 sm:p-10 md:p-12">
+      <div className="mx-auto max-w-[1160px] space-y-5 sm:space-y-6">
+        {/* Trade-In Card */}
+        <div className="rounded-[var(--radius-card)] border border-[#2b323c] bg-[#11151b] p-5 sm:p-10 md:p-12">
           <div className="max-w-2xl">
-            <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--color-apple-blue)] dark:text-[var(--color-link-blue)]">
+            <p className="text-[11px] sm:text-[12px] font-semibold uppercase tracking-[0.08em] text-[#00a8f3]">
               Avaliação grátis
             </p>
-            <h2 className="mt-2 font-display text-[32px] sm:text-[42px] font-semibold leading-[1.08] tracking-[-0.03em] text-[#1d1d1f] dark:text-white">
+            <h2 className="mt-1.5 sm:mt-2 font-display text-[26px] sm:text-[38px] md:text-[42px] font-semibold leading-[1.08] tracking-[-0.03em] text-white">
               Compramos seu notebook
             </h2>
-            <p className="mt-3 text-[15px] sm:text-[16px] leading-[1.5] text-[#424245] dark:text-[#a1a1a6]">
+            <p className="mt-2.5 sm:mt-3 text-[13.5px] sm:text-[16px] leading-[1.5] text-[#424245] dark:text-[#a1a1a6]">
               Conte como está o equipamento. O WhatsApp abre com os dados prontos para você enviar à Auge. Se quiser enviar fotos, selecione os arquivos abaixo.
             </p>
           </div>

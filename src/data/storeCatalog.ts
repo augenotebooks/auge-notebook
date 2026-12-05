@@ -1,5 +1,10 @@
 import { ASSETS, FinishId, ScreenSize } from './augeCatalog';
 import asusVivobookStudioImg from '../assets/images/asus_vivobook_studio_1796412071028.jpg';
+import catGamerPcDarkImg from '../assets/images/cat_gamer_pc_dark_1796473593597.jpg';
+import catHeadphonesDarkImg from '../assets/images/cat_headphones_dark_1796473593685.jpg';
+import catMacbookLidDarkImg from '../assets/images/cat_macbook_lid_dark_1796473593368.jpg';
+import catPrinterDarkImg from '../assets/images/cat_printer_dark_1796473593509.jpg';
+import catSmartTvDarkImg from '../assets/images/cat_smart_tv_dark_1796473594738.jpg';
 import chassisSilverImg from '../assets/images/chassis_silver_profile_1796409513244.jpg';
 import dellG15StudioImg from '../assets/images/dell_g15_5515_studio_1796412075101.jpg';
 import dellInspironStudioImg from '../assets/images/dell_inspiron_3530_studio.jpg';
@@ -9,48 +14,19 @@ import iphone15ProStudioImg from '../assets/images/iphone_15_pro_studio_17964120
 import macbookAirM5StudioImg from '../assets/images/macbook_air_m5_studio_1796412074124.jpg';
 import pcXeonStudioImg from '../assets/images/pc_xeon_aquarium_studio_1796412075826.jpg';
 
-export type ProductCategory =
-  | 'all'
-  | 'notebooks'
-  | 'macbook'
-  | 'celulares'
-  | 'gamer'
-  | 'seminovos';
+import {
+  ProductCategory,
+  ProductSwatch,
+  StoreProduct,
+  UsageArea,
+} from '../types/catalog';
 
-export type UsageArea =
-  | 'all'
-  | 'trabalho'
-  | 'edicao'
-  | 'gamer'
-  | 'mobilidade';
-
-export interface ProductSwatch {
-  id: string;
-  label: string;
-  hex: string;
-}
-
-export interface StoreProduct {
-  id: string;
-  sku: string;
-  categories: Exclude<ProductCategory, 'all'>[];
-  subfolder: string;
-  area: Exclude<UsageArea, 'all'>;
-  areaLabel: string;
-  stockCount: number;
-  stockStatus: 'Pronta entrega' | 'Últimas unidades';
-  conditionTag: string;
-  name: string;
-  priceLabel: string;
-  secondaryPriceLabel?: string;
-  fullPrice: number;
-  description: string;
-  specs: string[];
-  swatches: ProductSwatch[];
-  photoSrc: string;
-  configSize?: ScreenSize;
-  configFinish?: FinishId;
-}
+export type {
+  ProductCategory,
+  ProductSwatch,
+  StoreProduct,
+  UsageArea,
+};
 
 export interface HeroBannerSlide {
   id: string;
@@ -66,6 +42,16 @@ export interface HeroBannerSlide {
   productId: string;
   categoryTarget: ProductCategory;
   themeBg: 'dark' | 'light';
+}
+
+export interface DockCategoryItem {
+  id: string;
+  label: string;
+  categoryTarget?: ProductCategory;
+  action?: 'assistance' | 'trade-in';
+  image?: string;
+  iconType?: 'assistance' | 'trade-in';
+  badge4K?: boolean;
 }
 
 export interface ReasonCard {
@@ -84,6 +70,69 @@ export const WHATSAPP_BASE_URL = 'https://wa.me/5561999999999';
 export function buildWhatsAppLink(message: string): string {
   return `${WHATSAPP_BASE_URL}?text=${encodeURIComponent(message)}`;
 }
+
+export const HERO_BANNER_IMAGE =
+  '/assets/aistudio/fd3db9ca-64dd-444b-8e3a-bf07995c9e72_fb7168c6.png';
+
+export const HERO_TECH_STAGE_IMAGE = '/assets/aistudio/image_7025c860.png';
+
+export const DOCK_CATEGORIES: DockCategoryItem[] = [
+  {
+    id: 'dock-notebooks',
+    label: 'Notebooks',
+    categoryTarget: 'notebooks',
+    image: HERO_TECH_STAGE_IMAGE,
+  },
+  {
+    id: 'dock-macbook',
+    label: 'MacBook',
+    categoryTarget: 'macbook',
+    image: catMacbookLidDarkImg,
+  },
+  {
+    id: 'dock-computadores',
+    label: 'Computadores',
+    categoryTarget: 'computadores',
+    image: catGamerPcDarkImg,
+  },
+  {
+    id: 'dock-monitores',
+    label: 'Monitores',
+    categoryTarget: 'monitores',
+    image: ASSETS.displayXdr,
+  },
+  {
+    id: 'dock-impressoras',
+    label: 'Impressoras',
+    categoryTarget: 'impressoras',
+    image: catPrinterDarkImg,
+  },
+  {
+    id: 'dock-smart-tvs',
+    label: 'Smart TVs',
+    categoryTarget: 'smart-tvs',
+    image: catSmartTvDarkImg,
+    badge4K: true,
+  },
+  {
+    id: 'dock-acessorios',
+    label: 'Acessórios',
+    categoryTarget: 'acessorios',
+    image: catHeadphonesDarkImg,
+  },
+  {
+    id: 'dock-assistencia',
+    label: 'Assistência',
+    action: 'assistance',
+    iconType: 'assistance',
+  },
+  {
+    id: 'dock-tradein',
+    label: 'Compramos seu Notebook',
+    action: 'trade-in',
+    iconType: 'trade-in',
+  },
+];
 
 export const CATEGORY_TABS: {
   id: ProductCategory;
@@ -106,9 +155,9 @@ export const CATEGORY_TABS: {
     subfolders: ['Apple Silicon'],
   },
   {
-    id: 'celulares',
-    label: 'Celulares',
-    subfolders: ['Smartphones Flagship', 'Apple Seminovos'],
+    id: 'computadores',
+    label: 'Computadores',
+    subfolders: ['Desktops Gamer'],
   },
   {
     id: 'gamer',
@@ -116,9 +165,34 @@ export const CATEGORY_TABS: {
     subfolders: ['Notebooks Gamer', 'Desktops Gamer'],
   },
   {
+    id: 'celulares',
+    label: 'Celulares',
+    subfolders: ['Smartphones Flagship', 'Apple Seminovos'],
+  },
+  {
     id: 'seminovos',
     label: 'Seminovos',
     subfolders: ['Apple Silicon', 'Apple Seminovos', 'Seminovos Revisados', 'Notebooks Gamer'],
+  },
+  {
+    id: 'monitores',
+    label: 'Monitores',
+    subfolders: [],
+  },
+  {
+    id: 'impressoras',
+    label: 'Impressoras',
+    subfolders: [],
+  },
+  {
+    id: 'smart-tvs',
+    label: 'Smart TVs',
+    subfolders: [],
+  },
+  {
+    id: 'acessorios',
+    label: 'Acessórios',
+    subfolders: [],
   },
 ];
 
@@ -361,7 +435,7 @@ export const STORE_PRODUCTS: StoreProduct[] = [
   {
     id: 'pc-xeon-rx-5500-xt',
     sku: 'AG-PC-XEON-RX',
-    categories: ['gamer'],
+    categories: ['gamer', 'computadores'],
     subfolder: 'Desktops Gamer',
     area: 'gamer',
     areaLabel: 'Jogos & Performance',

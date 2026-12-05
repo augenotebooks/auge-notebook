@@ -13,14 +13,16 @@ interface MacBook3DProps {
   scrollProgressRef?: React.MutableRefObject<number>;
 }
 
+const OFFICIAL_LOGO_SRC = '/assets/aistudio/image_1c16017f.png';
+
 const PRESET_ANGLES: Record<
   MacBookViewPreset,
   { yaw: number; pitch: number; z: number }
 > = {
-  hero: { yaw: -0.34, pitch: 0.14, z: 0 },
-  side: { yaw: -1.42, pitch: 0.08, z: 0.15 },
-  keyboard: { yaw: 0.0, pitch: 0.62, z: 0.12 },
-  rear: { yaw: Math.PI - 0.35, pitch: 0.1, z: 0 },
+  hero: { yaw: -0.32, pitch: 0.13, z: 0 },
+  side: { yaw: -1.42, pitch: 0.08, z: 0.18 },
+  keyboard: { yaw: 0.0, pitch: 0.62, z: 0.14 },
+  rear: { yaw: Math.PI - 0.34, pitch: 0.1, z: 0 },
 };
 
 const _targetPointer = new THREE.Vector2(0, 0);
@@ -52,128 +54,80 @@ function createRoundedRectShape(
 }
 
 /**
- * Generates an ultra-crisp 2048x1320 (2K/4K-density) Liquid Retina XDR screen texture
- * with sharp vector aurora waves, crisp status bar, and precision macOS dock icons.
+ * Generates an ultra-crisp 2048x1320 (4K-density) pure OLED black display texture
+ * featuring the user's official 2D AUGE logo centered cleanly, and returns a
+ * separate crisp lid-emblem texture for the rear aluminum shell.
  */
-function createUltraSharpScreenTexture(
-  maxAnisotropy: number
+function createAugeScreenAndLidTextures(
+  maxAnisotropy: number,
+  onLidTextureReady: (lidTex: THREE.CanvasTexture, aspect: number) => void,
+  isDisposed: () => boolean
 ): THREE.CanvasTexture {
   const w = 2048;
   const h = 1320;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
+  const screenCanvas = document.createElement('canvas');
+  screenCanvas.width = w;
+  screenCanvas.height = h;
+  const ctx = screenCanvas.getContext('2d');
 
+  // Immediate deep pure black OLED screen frame before PNG paints
   if (ctx) {
-    // Rich deep obsidian-to-cobalt gradient
-    const bgGrad = ctx.createLinearGradient(0, 0, w, h);
-    bgGrad.addColorStop(0, '#020614');
-    bgGrad.addColorStop(0.38, '#061a3b');
-    bgGrad.addColorStop(0.72, '#0c3a7a');
-    bgGrad.addColorStop(1, '#030b1c');
-    ctx.fillStyle = bgGrad;
+    ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, w, h);
-
-    // Sculpted layered Apple Pro Display fluid ribbons
-    const drawWave = (
-      yBase: number,
-      amp: number,
-      c1: string,
-      c2: string,
-      alpha: number
-    ) => {
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      const wGrad = ctx.createLinearGradient(160, yBase - amp, w - 160, yBase + amp);
-      wGrad.addColorStop(0, c1);
-      wGrad.addColorStop(0.5, c2);
-      wGrad.addColorStop(1, '#1d4ed8');
-      ctx.fillStyle = wGrad;
-      ctx.beginPath();
-      ctx.moveTo(0, h);
-      ctx.lineTo(0, yBase);
-      ctx.bezierCurveTo(
-        w * 0.26,
-        yBase - amp,
-        w * 0.56,
-        yBase + amp * 1.12,
-        w,
-        yBase - amp * 0.6
-      );
-      ctx.lineTo(w, h);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    };
-
-    drawWave(740, 380, '#38bdf8', '#2563eb', 0.44);
-    drawWave(860, 300, '#0ea5e9', '#6366f1', 0.36);
-    drawWave(1000, 240, '#bae6fd', '#0284c7', 0.28);
-
-    // Crisp luminous diagonal light ridge across wallpaper
-    const streak = ctx.createLinearGradient(280, 440, w - 280, 840);
-    streak.addColorStop(0, 'rgba(56, 189, 248, 0)');
-    streak.addColorStop(0.5, 'rgba(224, 242, 254, 0.34)');
-    streak.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    ctx.strokeStyle = streak;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(240, 760);
-    ctx.bezierCurveTo(720, 420, 1280, 820, 1800, 460);
-    ctx.stroke();
-
-    // Crisp 4K macOS menu bar
-    ctx.fillStyle = 'rgba(2, 6, 18, 0.46)';
-    ctx.fillRect(0, 0, w, 46);
-    ctx.fillStyle = 'rgba(241, 245, 249, 0.94)';
-    ctx.font = '600 21px "Plus Jakarta Sans", -apple-system, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText('Finder   Arquivo   Editar   Visualizar   Ir   Janela', 44, 30);
-    ctx.textAlign = 'right';
-    ctx.fillText('ProMotion 120 Hz  ·  XDR', w - 44, 30);
-
-    // Sleek Pro Dock at bottom
-    const dockW = 840;
-    const dockH = 84;
-    const dockX = (w - dockW) / 2;
-    const dockY = h - 118;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-    ctx.beginPath();
-    ctx.roundRect(dockX, dockY, dockW, dockH, 26);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    const iconColors = [
-      '#38bdf8',
-      '#60a5fa',
-      '#818cf8',
-      '#34d399',
-      '#f472b6',
-      '#fbbf24',
-      '#94a3b8',
-      '#0ea5e9',
-    ];
-    iconColors.forEach((col, i) => {
-      const ix = dockX + 42 + i * 96;
-      const iy = dockY + 15;
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.roundRect(ix, iy, 54, 54, 14);
-      ctx.fill();
-    });
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = maxAnisotropy;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.generateMipmaps = true;
-  tex.needsUpdate = true;
-  return tex;
+  const screenTex = new THREE.CanvasTexture(screenCanvas);
+  screenTex.colorSpace = THREE.SRGBColorSpace;
+  screenTex.anisotropy = maxAnisotropy;
+  screenTex.minFilter = THREE.LinearMipmapLinearFilter;
+  screenTex.magFilter = THREE.LinearFilter;
+  screenTex.generateMipmaps = true;
+  screenTex.needsUpdate = true;
+
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    if (isDisposed()) return;
+    const aspect = img.naturalWidth / Math.max(img.naturalHeight, 1);
+
+    // 1. Paint official 2D logo centered on pure black OLED background
+    if (ctx) {
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, w, h);
+
+      const drawH = h * 0.62;
+      const drawW = drawH * aspect;
+      const drawX = (w - drawW) / 2;
+      const drawY = (h - drawH) / 2;
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
+      screenTex.needsUpdate = true;
+    }
+
+    // 2. Paint ultra-crisp 2D logo badge texture for the aluminum rear lid
+    const lidW = 1024;
+    const lidH = Math.round(lidW / aspect);
+    const lidCanvas = document.createElement('canvas');
+    lidCanvas.width = lidW;
+    lidCanvas.height = lidH;
+    const lCtx = lidCanvas.getContext('2d');
+    if (lCtx) {
+      lCtx.clearRect(0, 0, lidW, lidH);
+      lCtx.filter = 'contrast(1.08) saturate(1.12)';
+      lCtx.drawImage(img, 0, 0, lidW, lidH);
+      lCtx.filter = 'none';
+    }
+    const lidTex = new THREE.CanvasTexture(lidCanvas);
+    lidTex.colorSpace = THREE.SRGBColorSpace;
+    lidTex.anisotropy = maxAnisotropy;
+    lidTex.minFilter = THREE.LinearMipmapLinearFilter;
+    lidTex.magFilter = THREE.LinearFilter;
+    lidTex.needsUpdate = true;
+
+    onLidTextureReady(lidTex, aspect);
+  };
+  img.src = OFFICIAL_LOGO_SRC;
+
+  return screenTex;
 }
 
 function buildMacBookAssembly(
@@ -182,7 +136,8 @@ function buildMacBookAssembly(
     geometries: THREE.BufferGeometry[];
     materials: THREE.Material[];
     textures: THREE.Texture[];
-  }
+  },
+  isDisposed: () => boolean
 ): {
   macbookRoot: THREE.Group;
   lidPivotGroup: THREE.Group;
@@ -248,29 +203,20 @@ function buildMacBookAssembly(
 
   const displayGlassMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x06080d,
-      metalness: 0.22,
-      roughness: 0.28,
-      envMapIntensity: 0.22,
+      color: 0x050608,
+      metalness: 0.18,
+      roughness: 0.3,
+      envMapIntensity: 0.18,
     })
   );
 
-  const emblemChromeMat = trackMat(
-    new THREE.MeshPhysicalMaterial({
-      color: 0xe2ecfa,
-      metalness: 0.96,
-      roughness: 0.08,
-      envMapIntensity: 1.45,
-    })
-  );
-
-  // Dimensions (MacBook Pro 14/16 unibody proportions)
+  // Dimensions (MacBook Pro unibody proportions)
   const W = 3.2;
   const D = 2.2;
   const baseThickness = 0.088;
   const cornerR = 0.125;
 
-  // 1. CNC Aluminum Unibody Lower Chassis (High curve & bevel resolution)
+  // 1. CNC Aluminum Unibody Lower Chassis
   const baseShape = createRoundedRectShape(W, D, cornerR);
   const baseGeo = trackGeo(
     new THREE.ExtrudeGeometry(baseShape, {
@@ -434,12 +380,32 @@ function buildMacBookAssembly(
   lidShell.position.set(0, lidH / 2 + 0.02, -lidThickness / 2);
   lidPivotGroup.add(lidShell);
 
-  // Mirror-chrome emblem on rear shell (visible on Rear / 360° view)
-  const rearBadgeGeo = trackGeo(new THREE.CircleGeometry(0.16, 40));
-  rearBadgeGeo.rotateY(Math.PI);
-  const rearBadge = new THREE.Mesh(rearBadgeGeo, emblemChromeMat);
-  rearBadge.position.set(0, lidH / 2 + 0.04, -lidThickness / 2 - 0.013);
-  lidPivotGroup.add(rearBadge);
+  // Load Official 2D Logo for BOTH Black Display Screen and Rear Aluminum Lid
+  const screenTex = createAugeScreenAndLidTextures(
+    maxAnisotropy,
+    (lidTex, aspect) => {
+      disposables.textures.push(lidTex);
+
+      const emblemH = 0.72;
+      const emblemW = emblemH * aspect;
+      const emblemGeo = trackGeo(new THREE.PlaneGeometry(emblemW, emblemH));
+      emblemGeo.rotateY(Math.PI);
+
+      const emblemMat = trackMat(
+        new THREE.MeshBasicMaterial({
+          map: lidTex,
+          transparent: true,
+          alphaTest: 0.05,
+        })
+      );
+
+      const lidLogoMesh = new THREE.Mesh(emblemGeo, emblemMat);
+      lidLogoMesh.position.set(0, lidH / 2 + 0.06, -lidThickness / 2 - 0.014);
+      lidPivotGroup.add(lidLogoMesh);
+    },
+    isDisposed
+  );
+  disposables.textures.push(screenTex);
 
   // Black Display Bezel Glass Frame
   const bezelShape = createRoundedRectShape(W - 0.05, lidH - 0.05, cornerR * 0.78);
@@ -448,19 +414,16 @@ function buildMacBookAssembly(
   bezelMesh.position.set(0, lidH / 2 + 0.02, lidThickness / 2 + 0.011);
   lidPivotGroup.add(bezelMesh);
 
-  // Ultra-Sharp 4K-Density Liquid Retina XDR Screen
-  const screenTex = createUltraSharpScreenTexture(maxAnisotropy);
-  disposables.textures.push(screenTex);
-
+  // Ultra-Sharp 4K Black Screen Showing Official 2D AUGE Logo
   const screenMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: screenTex,
       emissiveMap: screenTex,
       emissive: new THREE.Color(0xffffff),
-      emissiveIntensity: 0.96,
-      roughness: 0.55,
+      emissiveIntensity: 0.98,
+      roughness: 0.5,
       metalness: 0.0,
-      envMapIntensity: 0.04,
+      envMapIntensity: 0.02,
     })
   );
 
@@ -497,7 +460,7 @@ function buildMacBookAssembly(
 }
 
 export function MacBook3D({
-  className = 'h-[300px] w-[360px] sm:h-[360px] sm:w-[540px] md:h-[400px] md:w-[660px]',
+  className = 'h-[360px] w-full max-w-[460px] sm:h-[440px] sm:max-w-[720px] md:h-[500px] md:max-w-[860px]',
   interactive = true,
   viewPreset = 'hero',
   viewNonce = 0,
@@ -509,7 +472,6 @@ export function MacBook3D({
   const lidOpenRef = useRef<boolean>(lidOpen);
   const userOrbitedRef = useRef<boolean>(false);
 
-  // Reset manual orbit lock whenever user clicks any preset button
   useEffect(() => {
     presetRef.current = viewPreset;
     userOrbitedRef.current = false;
@@ -541,13 +503,14 @@ export function MacBook3D({
       }
     })();
 
-    const width = Math.max(container.clientWidth, 320);
-    const height = Math.max(container.clientHeight, 260);
+    const width = Math.max(container.clientWidth, 340);
+    const height = Math.max(container.clientHeight, 300);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(29, width / height, 0.1, 100);
-    camera.position.set(0, 1.05, 6.85);
-    camera.lookAt(0, 0.08, 0);
+    const camera = new THREE.PerspectiveCamera(30, width / height, 0.1, 100);
+    // Calibrated close framing makes the 3D MacBook bold and large without clipping at 360° angles
+    camera.position.set(0, 1.05, 6.0);
+    camera.lookAt(0, 0.14, 0);
 
     const renderer = new THREE.WebGLRenderer({
       alpha: true,
@@ -556,8 +519,7 @@ export function MacBook3D({
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.06;
-    // Supersampled 2x-2.5x DPI on hardware GPUs for razor-sharp 4K geometry & text edges
+    renderer.toneMappingExposure = 1.04;
     renderer.setPixelRatio(
       isSoftwareGl ? 1 : Math.min(Math.max(window.devicePixelRatio || 1, 2), 2.5)
     );
@@ -603,12 +565,15 @@ export function MacBook3D({
       textures: THREE.Texture[];
     } = { geometries: [], materials: [], textures: [] };
 
+    let disposed = false;
+
     const stagePivot = new THREE.Group();
     scene.add(stagePivot);
 
     const { macbookRoot, lidPivotGroup, screenMat } = buildMacBookAssembly(
       renderer.capabilities.getMaxAnisotropy(),
-      disposables
+      disposables,
+      () => disposed
     );
     stagePivot.add(macbookRoot);
 
@@ -617,9 +582,9 @@ export function MacBook3D({
     }
 
     const pointer = new THREE.Vector2(0, 0);
-    const dampedRot = new THREE.Vector2(0.14, -0.34);
-    let dampedZ = prefersReducedMotion ? 0 : -1.5;
-    let dampedScale = prefersReducedMotion ? 1 : 0.88;
+    const dampedRot = new THREE.Vector2(0.13, -0.32);
+    let dampedZ = prefersReducedMotion ? 0 : -1.4;
+    let dampedScale = prefersReducedMotion ? 1.08 : 0.94;
     let dampedScroll = 0;
     let dampedLidAngle = 0.85;
     let manualYaw = PRESET_ANGLES.hero.yaw;
@@ -692,8 +657,8 @@ export function MacBook3D({
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost);
 
     const resizeObserver = new ResizeObserver(() => {
-      const nextW = Math.max(container.clientWidth, 240);
-      const nextH = Math.max(container.clientHeight, 220);
+      const nextW = Math.max(container.clientWidth, 260);
+      const nextH = Math.max(container.clientHeight, 240);
       camera.aspect = nextW / nextH;
       camera.updateProjectionMatrix();
       renderer.setSize(nextW, nextH);
@@ -702,7 +667,6 @@ export function MacBook3D({
 
     const clock = new THREE.Clock();
     let frameId = 0;
-    let disposed = false;
     let elapsed = 0;
 
     const afterDraw = (cb: () => void) => {
@@ -742,7 +706,6 @@ export function MacBook3D({
         ? 1
         : easeOutQuint(Math.min(elapsed / 1.45, 1));
 
-      // Intuitive articulated lid open/close
       const targetLid = lidOpenRef.current ? -0.28 : 1.54;
       dampedLidAngle = THREE.MathUtils.damp(
         dampedLidAngle,
@@ -752,13 +715,12 @@ export function MacBook3D({
       );
       lidPivotGroup.rotation.x = dampedLidAngle;
       screenMat.emissiveIntensity = lidOpenRef.current
-        ? 0.25 + introEase * 0.72
-        : 0.05;
+        ? 0.28 + introEase * 0.72
+        : 0.04;
 
       pointer.x = THREE.MathUtils.damp(pointer.x, _targetPointer.x, 6, dt);
       pointer.y = THREE.MathUtils.damp(pointer.y, _targetPointer.y, 6, dt);
 
-      // Apply inertial spin on drag release without fighting the user!
       if (!isDragging) {
         manualYaw += dragYawVelocity;
         dragYawVelocity = THREE.MathUtils.damp(dragYawVelocity, 0, 5.5, dt);
@@ -770,12 +732,12 @@ export function MacBook3D({
         manualPitch = THREE.MathUtils.damp(manualPitch, preset.pitch, 5.5, dt);
       }
 
-      // Calm micro-drift when idle that settles softly when user hovers/inspects
-      const idleScale = isHovering || userOrbitedRef.current || prefersReducedMotion ? 0 : 1;
+      const idleScale =
+        isHovering || userOrbitedRef.current || prefersReducedMotion ? 0 : 1;
       const calmYawDrift = Math.sin(elapsed * 0.65) * 0.09 * idleScale;
       const calmFloatY = prefersReducedMotion
         ? 0
-        : Math.sin(elapsed * 1.4) * 0.055;
+        : Math.sin(elapsed * 1.4) * 0.05;
 
       const scrollYaw = dampedScroll * 0.65;
       const scrollPitch = dampedScroll * -0.14;
@@ -788,9 +750,9 @@ export function MacBook3D({
       dampedRot.y = THREE.MathUtils.damp(dampedRot.y, targetYaw, 7, dt);
 
       const targetZ =
-        (1 - introEase) * -1.6 + preset.z + dampedScroll * -0.65;
+        (1 - introEase) * -1.4 + preset.z + dampedScroll * -0.55;
       const targetScale =
-        (0.88 + introEase * 0.12) * (1 - dampedScroll * 0.08);
+        (0.94 + introEase * 0.14) * (1 - dampedScroll * 0.08);
 
       dampedZ = THREE.MathUtils.damp(dampedZ, targetZ, 6, dt);
       dampedScale = THREE.MathUtils.damp(dampedScale, targetScale, 6, dt);
@@ -842,7 +804,7 @@ export function MacBook3D({
     <div
       ref={mountRef}
       role="img"
-      aria-label="MacBook 3D interativo em 4K"
+      aria-label="MacBook 3D interativo em 4K com logo oficial AUGE"
       className={`select-none touch-pan-y cursor-grab active:cursor-grabbing ${className}`}
     />
   );

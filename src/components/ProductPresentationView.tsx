@@ -4,7 +4,6 @@ import { motion, useTransform } from 'motion/react';
 import { FinishId, ScreenSize } from '../data/augeCatalog';
 import { buildWhatsAppLink, StoreProduct } from '../data/storeCatalog';
 import { useSmoothScrollProgress } from '../hooks/useSmoothScrollMotion';
-import { AugeLogo2D } from './AugeLogo2D';
 import { CompareAndBuySection } from './CompareAndBuySection';
 import { DisplayCinemaSection } from './DisplayCinemaSection';
 import { EngineeringLightSection } from './EngineeringLightSection';
@@ -41,21 +40,21 @@ export function ProductPresentationView({
   return (
     <main>
       {/* Product Presentation Breadcrumb Sub-bar */}
-      <div className="border-b border-black/[0.08] bg-[var(--color-silk)]/80 dark:border-white/[0.08] dark:bg-[#121214] px-6 py-3">
+      <div className="border-b border-black/[0.08] bg-[var(--color-silk)]/80 dark:border-white/[0.08] dark:bg-[#0a0f18] px-6 py-3">
         <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-4">
           <button
             type="button"
             onClick={onNavigateHome}
-            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--color-deep-link)] dark:text-[var(--color-link-blue)] hover:underline whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--color-deep-link)] dark:text-[#00a8f3] hover:underline whitespace-nowrap shrink-0"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            Voltar para o estoque
+            Voltar para a loja
           </button>
 
           <div
             role="group"
             aria-label="Alternar design visual"
-            className="inline-flex items-center gap-1 rounded-full border border-black/[0.08] bg-white dark:border-white/[0.12] dark:bg-[var(--color-charcoal)] p-0.5"
+            className="inline-flex items-center gap-1 rounded-full border border-black/[0.08] bg-white dark:border-white/[0.12] dark:bg-[#11151b] p-0.5"
           >
             <button
               type="button"
@@ -89,7 +88,7 @@ export function ProductPresentationView({
       <section
         ref={productHeroRef}
         id="hero"
-        className="contain-section relative overflow-hidden bg-white dark:bg-black pt-12 pb-20 md:pt-16 md:pb-28 px-6"
+        className="contain-section relative overflow-hidden bg-white dark:bg-[#05070b] pt-12 pb-20 md:pt-16 md:pb-28 px-6"
       >
         <div className="mx-auto max-w-[1200px] text-center">
           <motion.div
@@ -97,7 +96,11 @@ export function ProductPresentationView({
             className="gpu-layer"
           >
             <div className="mx-auto mb-6 flex justify-center">
-              <AugeLogo2D className="h-24 sm:h-28 w-auto" />
+              <img
+                src="/assets/aistudio/image_1c16017f.png"
+                alt="AUGE Notebooks"
+                className="h-20 sm:h-24 w-auto object-contain drop-shadow-[0_0_16px_rgba(0,168,243,0.3)]"
+              />
             </div>
 
             <p className="text-[14px] font-medium text-[var(--color-ember)] dark:text-[#ff8547]">

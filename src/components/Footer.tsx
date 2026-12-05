@@ -1,11 +1,12 @@
 import { ProductCategory } from '../data/storeCatalog';
-import { AugeLogo2D } from './AugeLogo2D';
 
 interface FooterProps {
   onNavigateHome?: () => void;
   onSelectCategory?: (category: ProductCategory) => void;
   onOpenShowcase?: () => void;
   onOpenTradeIn?: () => void;
+  onOpenAssistance?: () => void;
+  onOpenAdmin?: () => void;
 }
 
 export function Footer({
@@ -13,20 +14,26 @@ export function Footer({
   onSelectCategory,
   onOpenShowcase,
   onOpenTradeIn,
+  onOpenAssistance,
+  onOpenAdmin,
 }: FooterProps) {
   return (
-    <footer className="border-t border-black/[0.08] bg-white text-[#424245] dark:border-white/[0.1] dark:bg-black dark:text-[#a1a1a6] px-6 py-16">
-      <div className="mx-auto max-w-[1280px]">
-        {/* 2D SVG Brand Emblem */}
-        <div className="mb-10 flex items-center justify-between gap-6 border-b border-black/[0.08] dark:border-white/[0.08] pb-8">
-          <AugeLogo2D className="h-14 w-auto" />
-          <p className="hidden sm:block text-[13px] text-[#6e6e73] dark:text-[var(--color-ash-gray)]">
-            Brasília · Estoque verificado · Avaliação gratuita de usados
+    <footer className="border-t border-white/[0.08] bg-[#05070b] text-[#a1a1a6] px-4 sm:px-6 py-12 sm:py-16">
+      <div className="mx-auto max-w-[1380px]">
+        {/* Official Brand Emblem */}
+        <div className="mb-8 sm:mb-10 flex items-center justify-between gap-4 sm:gap-6 border-b border-white/[0.08] pb-6 sm:pb-8">
+          <img
+            src="/assets/aistudio/image_1c16017f.png"
+            alt="AUGE Notebooks"
+            className="h-10 sm:h-12 w-auto object-contain drop-shadow-[0_0_12px_rgba(0,168,243,0.28)]"
+          />
+          <p className="hidden sm:block text-[13px] text-[#86868b]">
+            Brasília / DF · Compra Segura · Retirada na Loja · Suporte Especializado
           </p>
         </div>
 
         {/* Legal / Technical Footnotes */}
-        <div className="space-y-2.5 border-b border-black/[0.08] dark:border-white/[0.08] pb-8 text-[12px] leading-[1.5] text-[#6e6e73] dark:text-[#86868b]">
+        <div className="space-y-2.5 border-b border-white/[0.08] pb-8 text-[12px] leading-[1.5] text-[#86868b]">
           <p>
             * Os valores promocionais anunciados no Pix são válidos para pagamento à vista com confirmação junto à equipe AUGE.
           </p>
@@ -34,22 +41,20 @@ export function Footer({
             ** Preços de atacado aplicáveis conforme disponibilidade do lote vigente (ex.: ASUS Vivobook 15 em lote de 10 unidades).
           </p>
           <p>
-            1. Disponibilidade, ciclos de bateria e condições de retirada presencial em Brasília confirmados diretamente via WhatsApp.
+            1. Disponibilidade, ciclos de bateria, assistência técnica e condições de retirada presencial em Brasília confirmados diretamente via WhatsApp.
           </p>
         </div>
 
         {/* Directory Columns */}
         <div className="grid grid-cols-2 gap-8 py-10 sm:grid-cols-4 text-[12px]">
           <div>
-            <h3 className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-              Categorias
-            </h3>
+            <h3 className="font-semibold text-[#f5f5f7]">Categorias</h3>
             <ul className="mt-3 space-y-2">
               <li>
                 <button
                   type="button"
                   onClick={() => onSelectCategory?.('all')}
-                  className="hover:underline text-left"
+                  className="hover:text-white hover:underline text-left"
                 >
                   Todos os itens
                 </button>
@@ -58,7 +63,7 @@ export function Footer({
                 <button
                   type="button"
                   onClick={() => onSelectCategory?.('notebooks')}
-                  className="hover:underline text-left"
+                  className="hover:text-white hover:underline text-left"
                 >
                   Notebooks
                 </button>
@@ -67,51 +72,49 @@ export function Footer({
                 <button
                   type="button"
                   onClick={() => onSelectCategory?.('macbook')}
-                  className="hover:underline text-left"
+                  className="hover:text-white hover:underline text-left"
                 >
-                  MacBook
+                  Apple / MacBook
                 </button>
               </li>
               <li>
                 <button
                   type="button"
-                  onClick={() => onSelectCategory?.('celulares')}
-                  className="hover:underline text-left"
+                  onClick={() => onSelectCategory?.('computadores')}
+                  className="hover:text-white hover:underline text-left"
                 >
-                  Celulares
+                  Computadores
                 </button>
               </li>
               <li>
                 <button
                   type="button"
-                  onClick={() => onSelectCategory?.('gamer')}
-                  className="hover:underline text-left"
+                  onClick={() => onSelectCategory?.('monitores')}
+                  className="hover:text-white hover:underline text-left"
                 >
-                  Gamer
+                  Monitores &amp; Smart TVs
                 </button>
               </li>
               <li>
                 <button
                   type="button"
-                  onClick={() => onSelectCategory?.('seminovos')}
-                  className="hover:underline text-left"
+                  onClick={() => onSelectCategory?.('impressoras')}
+                  className="hover:text-white hover:underline text-left"
                 >
-                  Seminovos
+                  Impressoras &amp; Acessórios
                 </button>
               </li>
             </ul>
           </div>
 
           <div>
-            <h3 className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-              Destaques em Estoque
-            </h3>
+            <h3 className="font-semibold text-[#f5f5f7]">Destaques em Estoque</h3>
             <ul className="mt-3 space-y-2">
               <li>
                 <button
                   type="button"
                   onClick={onOpenShowcase}
-                  className="hover:underline text-left"
+                  className="hover:text-white hover:underline text-left"
                 >
                   ASUS Vivobook 15 (Lote 10 un.)
                 </button>
@@ -120,75 +123,100 @@ export function Footer({
                 <button
                   type="button"
                   onClick={() => onSelectCategory?.('macbook')}
-                  className="hover:underline text-left"
+                  className="hover:text-white hover:underline text-left"
                 >
-                  MacBook Air M5 & M3
+                  MacBook Air M5 &amp; M3
                 </button>
               </li>
               <li>
                 <button
                   type="button"
                   onClick={() => onSelectCategory?.('gamer')}
-                  className="hover:underline text-left"
+                  className="hover:text-white hover:underline text-left"
                 >
-                  Dell G15 5515 & PC Xeon
+                  Dell G15 5515 &amp; PC Xeon
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onSelectCategory?.('celulares')}
+                  className="hover:text-white hover:underline text-left"
+                >
+                  Galaxy S26 Ultra &amp; iPhone 15 Pro Max
                 </button>
               </li>
             </ul>
           </div>
 
           <div>
-            <h3 className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-              Serviços
-            </h3>
+            <h3 className="font-semibold text-[#f5f5f7]">Serviços</h3>
             <ul className="mt-3 space-y-2">
               <li>
                 <button
                   type="button"
-                  onClick={onOpenTradeIn}
-                  className="hover:underline text-left"
+                  onClick={onOpenAssistance}
+                  className="hover:text-white hover:underline text-left"
                 >
-                  Compramos seu notebook
+                  Assistência Técnica Especializada
                 </button>
               </li>
               <li>
                 <button
                   type="button"
                   onClick={onOpenTradeIn}
-                  className="hover:underline text-left"
+                  className="hover:text-white hover:underline text-left"
                 >
-                  A Auge em Brasília
+                  Compramos seu Notebook
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={onOpenTradeIn}
+                  className="hover:text-white hover:underline text-left"
+                >
+                  Retirada em Brasília / DF
                 </button>
               </li>
             </ul>
           </div>
 
           <div>
-            <h3 className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-              Navegação
-            </h3>
+            <h3 className="font-semibold text-[#f5f5f7]">Navegação</h3>
             <ul className="mt-3 space-y-2">
               <li>
                 <button
                   type="button"
                   onClick={onNavigateHome}
-                  className="hover:underline text-left"
+                  className="hover:text-white hover:underline text-left"
                 >
-                  Página principal
+                  Loja
                 </button>
               </li>
               <li>
-                <a href="#hero" className="hover:underline">
+                <a href="#hero" className="hover:text-white hover:underline">
                   Voltar ao topo
                 </a>
               </li>
+              {onOpenAdmin && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={onOpenAdmin}
+                    className="hover:text-white hover:underline text-left"
+                  >
+                    Painel de Controle
+                  </button>
+                </li>
+              )}
             </ul>
           </div>
         </div>
 
-        <div className="flex flex-col gap-2 border-t border-black/[0.08] dark:border-white/[0.08] pt-6 text-[12px] text-[#6e6e73] dark:text-[#86868b] sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 border-t border-white/[0.08] pt-6 text-[12px] text-[#86868b] sm:flex-row sm:items-center sm:justify-between">
           <p>© 2026 AUGE Notebooks Brasil. Todos os direitos reservados.</p>
-          <p>Brasília · Estoque atualizado com a equipe</p>
+          <p>Brasília / DF · Estoque atualizado com a equipe</p>
         </div>
       </div>
     </footer>

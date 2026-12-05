@@ -1,0 +1,301 @@
+{
+  "products": [
+    {
+      "id": "asus-vivobook-15",
+      "sku": "AG-ASUS-M1502",
+      "categories": [
+        "notebooks"
+      ],
+      "subfolder": "Lote Novo",
+      "area": "trabalho",
+      "areaLabel": "Produtividade & Trabalho",
+      "stockCount": 10,
+      "stockStatus": "Pronta entrega",
+      "conditionTag": "Novo · lote de 10 unidades",
+      "name": "ASUS Vivobook 15",
+      "priceLabel": "R$ 3.499,99 no varejo",
+      "secondaryPriceLabel": "R$ 2.999,99 no atacado",
+      "fullPrice": 3499.99,
+      "description": "AMD Ryzen 7 5825U, 8 GB RAM e 512 GB SSD NVMe em lote novo para varejo ou atacado.",
+      "specs": [
+        "Processador AMD Ryzen 7 5825U (M1502YA-NJ611)",
+        "8 GB de memória RAM DDR4",
+        "512 GB de armazenamento SSD NVMe",
+        "Tela 15,6” Full HD Antirreflexo",
+        "Sistema KeepOS / Linux · Peso 1,7 kg",
+        "Lote lacrado com 10 unidades disponíveis para varejo ou atacado"
+      ],
+      "swatches": [
+        {
+          "id": "cool-silver",
+          "label": "Prata",
+          "hex": "#d5d8de"
+        }
+      ],
+      "photoSrc": "/src/assets/images/asus_vivobook_studio_1796412071028.jpg",
+      "configSize": "14",
+      "configFinish": "titanium-silver",
+      "createdVia": "seed"
+    },
+    {
+      "id": "samsung-galaxy-s26-ultra",
+      "sku": "AG-S26U-TIT",
+      "categories": [
+        "celulares"
+      ],
+      "subfolder": "Smartphones Flagship",
+      "area": "mobilidade",
+      "areaLabel": "Smartphones & Mobilidade",
+      "stockCount": 1,
+      "stockStatus": "Pronta entrega",
+      "conditionTag": "Titânio preto",
+      "name": "Samsung Galaxy S26 Ultra",
+      "priceLabel": "R$ 4.999,00",
+      "fullPrice": 4999,
+      "description": "Acabamento Titânio preto com caixa original e disponibilidade imediata.",
+      "specs": [
+        "Acabamento em Titânio preto",
+        "Acompanha caixa original",
+        "Aparelho conferido e pronto para retirada em Brasília"
+      ],
+      "swatches": [
+        {
+          "id": "titanium-black",
+          "label": "Titânio preto",
+          "hex": "#232428"
+        }
+      ],
+      "photoSrc": "/src/assets/images/galaxy_s26_studio_1796412072668.jpg",
+      "configSize": "14",
+      "configFinish": "space-black",
+      "createdVia": "seed"
+    },
+    {
+      "id": "iphone-15-pro-max",
+      "sku": "AG-IP15PM-NAT",
+      "categories": [
+        "celulares",
+        "seminovos"
+      ],
+      "subfolder": "Apple Seminovos",
+      "area": "mobilidade",
+      "areaLabel": "Smartphones & Mobilidade",
+      "stockCount": 1,
+      "stockStatus": "Pronta entrega",
+      "conditionTag": "Somente o aparelho",
+      "name": "iPhone 15 Pro Max",
+      "priceLabel": "R$ 3.199,99 no Pix",
+      "fullPrice": 3199.99,
+      "description": "Chassi em titânio com conjunto triplo de câmeras Pro, entregue somente o aparelho.",
+      "specs": [
+        "Modalidade: somente o aparelho",
+        "Estrutura em titânio e sistema triplo de câmeras Pro",
+        "Testado pela equipe técnica AUGE em Brasília",
+        "Valor promocional para pagamento no Pix"
+      ],
+      "swatches": [
+        {
+          "id": "natural-titanium",
+          "label": "Titânio Natural",
+          "hex": "#8e8a83"
+        }
+      ],
+      "photoSrc": "/src/assets/images/iphone_15_pro_studio_1796412073323.jpg",
+      "configSize": "14",
+      "configFinish": "space-black",
+      "createdVia": "seed"
+    },
+    {
+      "id": "macbook-air-m5",
+      "sku": "AG-MBA-M5",
+      "categories": [
+        "notebooks",
+        "macbook",
+        "seminovos"
+      ],
+      "subfolder": "Apple Silicon",
+      "area": "edicao",
+      "areaLabel": "Criação & Portabilidade",
+      "stockCount": 1,
+      "stockStatus": "Pronta entrega",
+      "conditionTag": "Seminovo · Midnight",
+      "name": "MacBook Air M5",
+      "priceLabel": "R$ 7.999,00 no Pix",
+      "fullPrice": 7999,
+      "description": "Chip Apple M5, 16 GB unificada, 512 GB SSD, 5 ciclos e garantia até junho/2027.",
+      "specs": [
+        "Chip Apple M5 com alta eficiência e potência",
+        "16 GB de memória unificada",
+        "512 GB de armazenamento SSD",
+        "Tela Liquid Retina de 13,6” de alta definição",
+        "Apenas 5 ciclos de bateria · Garantia ativa até junho/2027"
+      ],
+      "swatches": [
+        {
+          "id": "midnight",
+          "label": "Midnight",
+          "hex": "#262d3b"
+        }
+      ],
+      "photoSrc": "/src/assets/images/macbook_air_m5_studio_1796412074124.jpg",
+      "configSize": "14",
+      "configFinish": "space-black",
+      "createdVia": "seed"
+    },
+    {
+      "id": "macbook-air-m3",
+      "sku": "AG-MBA-M3",
+      "categories": [
+        "notebooks",
+        "macbook",
+        "seminovos"
+      ],
+      "subfolder": "Apple Silicon",
+      "area": "edicao",
+      "areaLabel": "Criação & Portabilidade",
+      "stockCount": 1,
+      "stockStatus": "Pronta entrega",
+      "conditionTag": "Seminovo · Prata",
+      "name": "MacBook Air M3",
+      "priceLabel": "R$ 5.800,00 no Pix",
+      "fullPrice": 5800,
+      "description": "Chip Apple M3, 8 GB RAM, 256 GB SSD e bateria com saúde 100% (50 ciclos).",
+      "specs": [
+        "Processador Apple M3",
+        "8 GB de memória RAM · SSD de 256 GB",
+        "Tela Liquid Retina de 13,6” com Touch ID e macOS",
+        "Saúde da bateria em 100% (apenas 50 ciclos)",
+        "Produto seminovo revisado com padrão AUGE"
+      ],
+      "swatches": [
+        {
+          "id": "silver",
+          "label": "Prata",
+          "hex": "#d8dade"
+        }
+      ],
+      "photoSrc": "/src/assets/images/chassis_silver_profile_1796409513244.jpg",
+      "configSize": "14",
+      "configFinish": "titanium-silver",
+      "createdVia": "seed"
+    },
+    {
+      "id": "dell-inspiron-3530",
+      "sku": "AG-DELL-3530",
+      "categories": [
+        "notebooks",
+        "seminovos"
+      ],
+      "subfolder": "Seminovos Revisados",
+      "area": "trabalho",
+      "areaLabel": "Produtividade & Trabalho",
+      "stockCount": 1,
+      "stockStatus": "Pronta entrega",
+      "conditionTag": "Estado de nova",
+      "name": "Dell Inspiron 3530",
+      "priceLabel": "R$ 2.999,99 no Pix",
+      "fullPrice": 2999.99,
+      "description": "Notebook Dell em estado de nova, pronto para escritório, faculdade e uso diário.",
+      "specs": [
+        "Conservação impecável em estado de nova",
+        "Teclado completo com bloco numérico dedicado",
+        "Revisão preventiva completa realizada pela equipe AUGE",
+        "Pronta entrega em Brasília com valor especial no Pix"
+      ],
+      "swatches": [
+        {
+          "id": "carbon-black",
+          "label": "Carbon Black",
+          "hex": "#2a2b2f"
+        }
+      ],
+      "photoSrc": "/src/assets/images/dell_inspiron_3530_studio.jpg",
+      "configSize": "14",
+      "configFinish": "space-black",
+      "createdVia": "seed"
+    },
+    {
+      "id": "pc-xeon-rx-5500-xt",
+      "sku": "AG-PC-XEON-RX",
+      "categories": [
+        "gamer",
+        "computadores"
+      ],
+      "subfolder": "Desktops Gamer",
+      "area": "gamer",
+      "areaLabel": "Jogos & Performance",
+      "stockCount": 1,
+      "stockStatus": "Pronta entrega",
+      "conditionTag": "Preço de revenda",
+      "name": "PC Xeon com RX 5500 XT",
+      "priceLabel": "R$ 1.999,99 no Pix",
+      "fullPrice": 1999.99,
+      "description": "Desktop gamer branco estilo aquário com water cooler, placa RX 5500 XT e preço de revenda.",
+      "specs": [
+        "Plataforma Intel Xeon com placa de vídeo dedicada RX 5500 XT",
+        "Gabinete aquário branco com vidro panorâmico e refrigeração líquida",
+        "Conjunto de ventoinhas com iluminação e fluxo otimizado",
+        "Oportunidade com preço de revenda no Pix"
+      ],
+      "swatches": [
+        {
+          "id": "white-aquarium",
+          "label": "Aquário Branco",
+          "hex": "#ebedf0"
+        }
+      ],
+      "photoSrc": "/src/assets/images/pc_xeon_aquarium_studio_1796412075826.jpg",
+      "configSize": "16",
+      "configFinish": "titanium-silver",
+      "createdVia": "seed"
+    },
+    {
+      "id": "dell-g15-5515",
+      "sku": "AG-DELL-G15",
+      "categories": [
+        "notebooks",
+        "gamer",
+        "seminovos"
+      ],
+      "subfolder": "Notebooks Gamer",
+      "area": "gamer",
+      "areaLabel": "Jogos & Performance",
+      "stockCount": 1,
+      "stockStatus": "Últimas unidades",
+      "conditionTag": "Marcas na tampa · Funcionando tudo",
+      "name": "Dell G15 5515",
+      "priceLabel": "R$ 3.749,99 no Pix",
+      "fullPrice": 3749.99,
+      "description": "Notebook gamer com refrigeração dupla, marcas leves na tampa e 100% funcional.",
+      "specs": [
+        "Notebook gamer Dell G15 5515 de alta performance",
+        "Apresenta apenas marcas estéticas na tampa — tudo funcionando perfeitamente",
+        "Teclado completo com numérico e tela gamer de alta definição",
+        "Disponível em Brasília com desconto no Pix"
+      ],
+      "swatches": [
+        {
+          "id": "phantom-grey",
+          "label": "Dark Shadow Grey",
+          "hex": "#393b40"
+        }
+      ],
+      "photoSrc": "/src/assets/images/dell_g15_5515_studio_1796412075101.jpg",
+      "configSize": "16",
+      "configFinish": "space-black",
+      "createdVia": "seed"
+    }
+  ],
+  "activities": [
+    {
+      "id": "act-seed",
+      "timestamp": "2026-12-05T13:27:12.695Z",
+      "source": "system",
+      "action": "Catálogo inicial carregado",
+      "productName": "Estoque AUGE Notebooks",
+      "summary": "8 itens sincronizados com o painel."
+    }
+  ],
+  "adminPasswordHash": null,
+  "gptActionsTokenHash": null
+}

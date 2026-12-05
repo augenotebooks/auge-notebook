@@ -1,132 +1,172 @@
-import { Moon, Sun } from 'lucide-react';
+import { useState } from 'react';
+import { Menu, Search, ShoppingCart, User, X } from 'lucide-react';
 import { ProductCategory } from '../data/storeCatalog';
-import { AugeLogo2D } from './AugeLogo2D';
 
 interface NavbarProps {
   bagCount: number;
-  theme: 'white' | 'cinema';
-  onChangeTheme: (theme: 'white' | 'cinema') => void;
   onOpenConfigurator: () => void;
+  onOpenSearch: () => void;
+  onOpenAccount: () => void;
+  onOpenAssistance: () => void;
   onNavigateHome: () => void;
   onSelectCategory: (category: ProductCategory) => void;
   onOpenTradeIn: () => void;
 }
 
+const NAV_LINKS: { label: string; category?: ProductCategory; action?: 'home' | 'assistance' }[] = [
+  { label: 'Loja', action: 'home' },
+  { label: 'Notebooks', category: 'notebooks' },
+  { label: 'Apple', category: 'macbook' },
+  { label: 'Computadores', category: 'computadores' },
+  { label: 'Monitores', category: 'monitores' },
+  { label: 'Impressoras', category: 'impressoras' },
+  { label: 'Acessórios', category: 'acessorios' },
+  { label: 'Assistência', action: 'assistance' },
+];
+
 export function Navbar({
   bagCount,
-  theme,
-  onChangeTheme,
   onOpenConfigurator,
+  onOpenSearch,
+  onOpenAccount,
+  onOpenAssistance,
   onNavigateHome,
   onSelectCategory,
   onOpenTradeIn,
 }: NavbarProps) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const handleNavClick = (item: (typeof NAV_LINKS)[number]) => {
+    setMobileMenuOpen(false);
+    if (item.action === 'home') {
+      onNavigateHome();
+      return;
+    }
+    if (item.action === 'assistance') {
+      onOpenAssistance();
+      return;
+    }
+    if (item.category) {
+      onSelectCategory(item.category);
+    }
+  };
+
   return (
-    <header className="sticky top-0 z-40 h-[56px] w-full border-b border-black/[0.08] bg-white/90 backdrop-blur-xl supports-[backdrop-filter]:bg-white/80 dark:border-white/[0.1] dark:bg-black/85 dark:supports-[backdrop-filter]:bg-black/75">
-      <div className="mx-auto flex h-full max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6">
-        {/* Zone 1: Clean Compact Emblem */}
+    <header className="sticky top-0 z-40 w-full bg-[#05070b]/85 backdrop-blur-xl supports-[backdrop-filter]:bg-[#05070b]/78 border-b border-white/[0.04]">
+      <div className="mx-auto flex h-[64px] sm:h-[78px] max-w-[1380px] items-center justify-between gap-3 px-4 sm:px-8">
+        {/* Left: Official AUGE Notebooks Emblem */}
         <button
           type="button"
           onClick={onNavigateHome}
           aria-label="AUGE Notebooks — Início"
-          className="flex items-center whitespace-nowrap shrink-0 transition-opacity hover:opacity-85"
+          className="flex items-center shrink-0 transition-opacity hover:opacity-90"
         >
-          <AugeLogo2D className="h-9 w-auto" compact />
+          <img
+            src="/assets/aistudio/image_1c16017f.png"
+            alt="AUGE Notebooks"
+            className="h-[38px] sm:h-[52px] w-auto object-contain drop-shadow-[0_0_14px_rgba(0,168,243,0.32)]"
+          />
         </button>
 
-        {/* Zone 2: Concise Centered Navigation Links */}
+        {/* Center: Floating Glass Pill Navigation Bar */}
         <nav
           aria-label="Navegação principal"
-          className="hidden md:flex items-center gap-6 text-[12px] font-normal tracking-[-0.01em] text-[#424245] dark:text-[#cccccc]"
+          className="hidden xl:flex items-center gap-5 rounded-full border border-white/[0.08] bg-[#0c1118]/90 px-5 py-1.5 shadow-[0_10px_32px_rgba(0,0,0,0.45)] backdrop-blur-2xl"
         >
-          <button
-            type="button"
-            onClick={() => onSelectCategory('notebooks')}
-            className="whitespace-nowrap shrink-0 transition-colors duration-150 hover:text-[#1d1d1f] dark:hover:text-white"
-          >
-            Notebooks
-          </button>
-          <button
-            type="button"
-            onClick={() => onSelectCategory('macbook')}
-            className="whitespace-nowrap shrink-0 transition-colors duration-150 hover:text-[#1d1d1f] dark:hover:text-white"
-          >
-            MacBook
-          </button>
-          <button
-            type="button"
-            onClick={() => onSelectCategory('celulares')}
-            className="whitespace-nowrap shrink-0 transition-colors duration-150 hover:text-[#1d1d1f] dark:hover:text-white"
-          >
-            Celulares
-          </button>
-          <button
-            type="button"
-            onClick={() => onSelectCategory('gamer')}
-            className="whitespace-nowrap shrink-0 transition-colors duration-150 hover:text-[#1d1d1f] dark:hover:text-white"
-          >
-            Gamer
-          </button>
-          <button
-            type="button"
-            onClick={() => onSelectCategory('seminovos')}
-            className="hidden lg:inline-block whitespace-nowrap shrink-0 transition-colors duration-150 hover:text-[#1d1d1f] dark:hover:text-white"
-          >
-            Seminovos
-          </button>
+          {NAV_LINKS.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              onClick={() => handleNavClick(item)}
+              className="text-[13px] font-normal tracking-[-0.01em] text-[#d6dae0] whitespace-nowrap shrink-0 transition-colors duration-150 hover:text-white"
+            >
+              {item.label}
+            </button>
+          ))}
+
           <button
             type="button"
             onClick={onOpenTradeIn}
-            className="whitespace-nowrap shrink-0 font-medium text-[var(--color-deep-link)] dark:text-[var(--color-link-blue)] transition-colors duration-150 hover:underline"
+            className="ml-1 rounded-full border border-[#0071e3]/85 bg-[#0071e3]/[0.08] px-4 py-1.5 text-[12.5px] font-medium text-[#f5f5f7] whitespace-nowrap shrink-0 transition-all duration-150 hover:bg-[#0071e3]/25 hover:border-[#00a8f3] active:scale-[0.98]"
           >
-            Compramos seu notebook
+            Compramos seu Notebook
           </button>
         </nav>
 
-        {/* Zone 3: Theme Switcher + Primary Action */}
-        <div className="flex items-center gap-2.5 shrink-0">
-          <div
-            role="group"
-            aria-label="Alternar tema"
-            className="hidden sm:inline-flex items-center rounded-full border border-black/[0.08] bg-[var(--color-silk)] dark:border-white/[0.12] dark:bg-[var(--color-charcoal)] p-0.5"
+        {/* Right: Search, Account & Cart Icons */}
+        <div className="flex items-center gap-1.5 sm:gap-3.5 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            aria-label="Buscar produtos"
+            className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full text-[#e5e7eb] transition-colors hover:bg-white/[0.08] hover:text-white"
           >
-            <button
-              type="button"
-              onClick={() => onChangeTheme('white')}
-              aria-label="Design White"
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors duration-150 ${
-                theme === 'white'
-                  ? 'bg-white text-[#1d1d1f] shadow-xs'
-                  : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-white'
-              }`}
-            >
-              <Sun className="h-3 w-3" aria-hidden="true" />
-              White
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeTheme('cinema')}
-              aria-label="Design Cinema"
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors duration-150 ${
-                theme === 'cinema'
-                  ? 'bg-[#f5f5f7] text-[#1d1d1f]'
-                  : 'text-[#6e6e73] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-white'
-              }`}
-            >
-              <Moon className="h-3 w-3" aria-hidden="true" />
-              Cinema
-            </button>
-          </div>
+            <Search className="h-[18px] w-[18px] sm:h-[19px] sm:w-[19px] stroke-[1.75]" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenAccount}
+            aria-label="Minha conta e atendimento"
+            className="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full text-[#e5e7eb] transition-colors hover:bg-white/[0.08] hover:text-white"
+          >
+            <User className="h-[18px] w-[18px] sm:h-[19px] sm:w-[19px] stroke-[1.75]" aria-hidden="true" />
+          </button>
 
           <button
             type="button"
             onClick={onOpenConfigurator}
-            className="rounded-full bg-[var(--color-apple-blue)] px-4 py-1.5 text-[12px] font-medium text-white whitespace-nowrap shrink-0 transition-colors duration-150 hover:bg-[#0077ed] active:scale-[0.98]"
+            aria-label={`Sacola de compras (${bagCount} itens)`}
+            className="relative flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full text-[#e5e7eb] transition-colors hover:bg-white/[0.08] hover:text-white"
           >
-            {bagCount > 0 ? `Sacola (${bagCount})` : 'Comprar'}
+            <ShoppingCart className="h-[18px] w-[18px] sm:h-[19px] sm:w-[19px] stroke-[1.75]" aria-hidden="true" />
+            <span className="absolute -top-0.5 -right-0.5 flex h-[16px] min-w-[16px] sm:h-[17px] sm:min-w-[17px] items-center justify-center rounded-full bg-[#0071e3] px-1 text-[10px] font-bold leading-none text-white tabular-nums shadow-[0_0_10px_rgba(0,113,227,0.7)]">
+              {bagCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            aria-label={mobileMenuOpen ? 'Fechar menu' : 'Abrir menu'}
+            className="ml-0.5 flex xl:hidden h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full border border-white/[0.1] bg-[#0c1118] text-[#f5f5f7] transition-colors hover:bg-white/[0.1]"
+          >
+            {mobileMenuOpen ? (
+              <X className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Menu className="h-4 w-4" aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>
+
+      {/* Responsive Drawer Menu (< xl) */}
+      {mobileMenuOpen && (
+        <div className="xl:hidden border-t border-white/[0.08] bg-[#0a0f18]/98 backdrop-blur-xl px-5 py-4">
+          <div className="mx-auto flex max-w-[1380px] flex-col gap-1.5">
+            {NAV_LINKS.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => handleNavClick(item)}
+                className="rounded-xl px-3.5 py-2.5 text-left text-[14px] font-medium text-[#e5e7eb] transition-colors hover:bg-white/[0.06] hover:text-white"
+              >
+                {item.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenTradeIn();
+              }}
+              className="mt-2 rounded-full border border-[#0071e3] bg-[#0071e3]/15 px-4 py-2.5 text-center text-[13px] font-semibold text-white hover:bg-[#0071e3]/30"
+            >
+              Compramos seu Notebook
+            </button>
+          </div>
+        </div>
+      )}
     </header>
   );
 }
