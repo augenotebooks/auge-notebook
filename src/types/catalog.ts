@@ -42,6 +42,7 @@ export interface StoreProduct {
   specs: string[];
   swatches: ProductSwatch[];
   photoSrc: string;
+  galleryPhotoUrls?: string[];
   configSize?: '14' | '16';
   configFinish?: 'space-black' | 'titanium-silver';
   createdVia?: 'seed' | 'dashboard' | 'chatgpt-api' | 'gpt-actions';

@@ -411,6 +411,19 @@ function normalizeProductInput(
         : 'Pronta entrega'
       : 'Pronta entrega';
 
+  const rawGallery = body.galleryPhotoUrls;
+  if (rawGallery !== undefined && (!Array.isArray(rawGallery) || rawGallery.length > 8)) {
+    throw new Error('A galeria aceita até 8 fotos.');
+  }
+  const galleryPhotoUrls = Array.isArray(rawGallery)
+    ? [...new Set(rawGallery.map((source: unknown) => {
+        if (typeof source !== 'string' || !source.trim()) {
+          throw new Error('Informe uma URL válida para cada foto da galeria.');
+        }
+        return sanitizeImageSource(source);
+      }))]
+    : undefined;
+
   let photoSrc: string;
   if (typeof body.photoDataUrl === 'string' && body.photoDataUrl.startsWith('data:image/')) {
     photoSrc = saveBase64Upload(body.photoDataUrl);
@@ -459,6 +472,7 @@ function normalizeProductInput(
         : [description, 'Garantia e conferência presencial em Brasília / DF'],
     swatches: [{ id: 'primary', label: swatchLabel, hex: safeSwatchHex }],
     photoSrc,
+    galleryPhotoUrls,
     configSize: body.configSize === '16' ? '16' : '14',
     configFinish:
       body.configFinish === 'titanium-silver' ? 'titanium-silver' : 'space-black',
@@ -978,7 +992,7 @@ async function startServer(): Promise<void> {
       }
       const existing = store.products[idx];
       const updated = normalizeProductInput(
-        { ...(req.body ?? {}), id: existing.id } as Record<string, unknown>,
+        { galleryPhotoUrls: existing.galleryPhotoUrls, ...(req.body ?? {}), id: existing.id } as Record<string, unknown>,
         existing.createdVia ?? 'dashboard'
       );
       store.products[idx] = updated;
@@ -1278,6 +1292,12 @@ Regras:
                 type: 'string',
                 description: 'URL HTTPS pública da foto do produto (ou /uploads/...)',
               },
+              galleryPhotoUrls: {
+                type: 'array',
+                maxItems: 8,
+                description: 'URLs das fotos reais do produto, na ordem em que serão exibidas.',
+                items: { type: 'string' },
+              },
               categories: {
                 type: 'array',
                 description: 'Categorias aplicáveis na loja',
@@ -1315,6 +1335,12 @@ Regras:
               priceLabel: { type: 'string', description: 'Texto do preço exibido' },
               description: { type: 'string', description: 'Descrição do produto' },
               photoUrl: { type: 'string', description: 'URL pública da imagem' },
+              galleryPhotoUrls: {
+                type: 'array',
+                maxItems: 8,
+                description: 'URLs das fotos reais do produto, na ordem em que serão exibidas.',
+                items: { type: 'string' },
+              },
               stockCount: { type: 'integer', description: 'Quantidade em estoque' },
               conditionTag: { type: 'string', description: 'Condição atual' },
             },
@@ -1329,6 +1355,12 @@ Regras:
               fullPrice: { type: 'number' },
               description: { type: 'string' },
               photoSrc: { type: 'string' },
+              galleryPhotoUrls: {
+                type: 'array',
+                maxItems: 8,
+                description: 'URLs das fotos reais do produto, na ordem em que serão exibidas.',
+                items: { type: 'string' },
+              },
               stockCount: { type: 'integer' },
             },
           },

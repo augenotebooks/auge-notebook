@@ -51,11 +51,15 @@ export function ProductPresentationView({
   const [selectedSwatchIdx, setSelectedSwatchIdx] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
+  const photos = [...new Set([activeProduct.photoSrc, ...(activeProduct.galleryPhotoUrls ?? [])])];
+  const visiblePhoto = selectedPhoto && photos.includes(selectedPhoto) ? selectedPhoto : photos[0];
 
   useEffect(() => {
     setSelectedSwatchIdx(0);
     setQuantity(1);
     setCopiedLink(false);
+    setSelectedPhoto(null);
   }, [activeProduct.id]);
 
   const activeSwatch =
@@ -191,7 +195,7 @@ export function ProductPresentationView({
 
               <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#060911]">
                 <ResilientImage
-                  src={activeProduct.photoSrc}
+                  src={visiblePhoto}
                   alt={activeProduct.name}
                   fallbackTitle={activeProduct.name}
                   darkSurface
@@ -202,6 +206,29 @@ export function ProductPresentationView({
                   className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#04070e]/90 to-transparent"
                 />
               </div>
+
+              {photos.length > 1 && (
+                <div className="flex gap-2 overflow-x-auto border-t border-white/10 px-5 py-3" aria-label="Fotos do produto">
+                  {photos.map((photo, idx) => (
+                    <button
+                      key={photo}
+                      type="button"
+                      onClick={() => setSelectedPhoto(photo)}
+                      aria-pressed={visiblePhoto === photo}
+                      aria-label={idx === 0 ? 'Ver imagem de capa' : `Ver foto do produto ${idx}`}
+                      className="h-14 w-16 shrink-0 overflow-hidden rounded-lg border border-white/20 aria-pressed:border-[#00a8f3]"
+                    >
+                      <ResilientImage
+                        src={photo}
+                        alt=""
+                        fallbackTitle={activeProduct.name}
+                        darkSurface
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {activeProduct.swatches.length > 0 && (
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] bg-[#050912]/90 px-5 py-3.5">

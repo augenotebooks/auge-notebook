@@ -78,6 +78,7 @@ interface ProductFormState {
   specsText: string;
   photoSrc: string;
   photoDataUrl: string;
+  galleryPhotoUrlsText: string;
 }
 
 const EMPTY_FORM: ProductFormState = {
@@ -96,6 +97,7 @@ const EMPTY_FORM: ProductFormState = {
   specsText: '',
   photoSrc: '/src/assets/images/asus_vivobook_studio_1796412071028.jpg',
   photoDataUrl: '',
+  galleryPhotoUrlsText: '',
 };
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -419,6 +421,7 @@ export function AdminDashboardView({
       description: product.description,
       specsText: product.specs.join('\n'),
       photoSrc: product.photoSrc,
+      galleryPhotoUrlsText: product.galleryPhotoUrls?.join('\n') ?? '',
       photoDataUrl: '',
     });
     setEditorError('');
@@ -473,6 +476,7 @@ export function AdminDashboardView({
           description: formState.description,
           specsText: formState.specsText,
           photoSrc: formState.photoSrc,
+          galleryPhotoUrls: formState.galleryPhotoUrlsText.split('\n').map((url) => url.trim()).filter(Boolean),
           photoDataUrl: formState.photoDataUrl || undefined,
         }),
       });
@@ -2157,6 +2161,20 @@ Quando o usuário enviar um produto para cadastrar com imagem, preço e descriç
                     />
                   </label>
                 </div>
+              </div>
+
+              <div>
+                <label htmlFor="prod-gallery" className="mb-1 block text-[12px] font-medium text-[#a1a7b3]">
+                  Fotos reais do produto
+                </label>
+                <textarea
+                  id="prod-gallery"
+                  rows={3}
+                  value={formState.galleryPhotoUrlsText}
+                  onChange={(e) => setFormState({ ...formState, galleryPhotoUrlsText: e.target.value })}
+                  placeholder="Até 8 links, um por linha"
+                  className="w-full rounded-xl border border-[#2b323c] bg-[#0a0f18] px-3.5 py-2 text-[13px] text-white"
+                />
               </div>
 
               <div>
