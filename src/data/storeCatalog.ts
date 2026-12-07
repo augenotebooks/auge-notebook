@@ -1,10 +1,5 @@
 import { ASSETS, FinishId, ScreenSize } from './augeCatalog';
 import asusVivobookStudioImg from '../assets/images/asus_vivobook_studio_1796412071028.jpg';
-import catGamerPcDarkImg from '../assets/images/cat_gamer_pc_dark_1796473593597.jpg';
-import catHeadphonesDarkImg from '../assets/images/cat_headphones_dark_1796473593685.jpg';
-import catMacbookLidDarkImg from '../assets/images/cat_macbook_lid_dark_1796473593368.jpg';
-import catPrinterDarkImg from '../assets/images/cat_printer_dark_1796473593509.jpg';
-import catSmartTvDarkImg from '../assets/images/cat_smart_tv_dark_1796473594738.jpg';
 import chassisSilverImg from '../assets/images/chassis_silver_profile_1796409513244.jpg';
 import dellG15StudioImg from '../assets/images/dell_g15_5515_studio_1796412075101.jpg';
 import dellInspironStudioImg from '../assets/images/dell_inspiron_3530_studio.jpg';
@@ -52,6 +47,7 @@ export interface DockCategoryItem {
   image?: string;
   iconType?: 'assistance' | 'trade-in';
   badge4K?: boolean;
+  transparentPng?: boolean;
 }
 
 export interface ReasonCard {
@@ -82,44 +78,51 @@ export const DOCK_CATEGORIES: DockCategoryItem[] = [
     id: 'dock-notebooks',
     label: 'Notebooks',
     categoryTarget: 'notebooks',
-    image: HERO_TECH_STAGE_IMAGE,
+    image: '/assets/dock/notebooks.png',
+    transparentPng: true,
   },
   {
     id: 'dock-macbook',
     label: 'MacBook',
     categoryTarget: 'macbook',
-    image: catMacbookLidDarkImg,
+    image: '/assets/dock/macbook.png',
+    transparentPng: true,
   },
   {
     id: 'dock-computadores',
     label: 'Computadores',
     categoryTarget: 'computadores',
-    image: catGamerPcDarkImg,
+    image: '/assets/dock/computadores.png',
+    transparentPng: true,
   },
   {
     id: 'dock-monitores',
     label: 'Monitores',
     categoryTarget: 'monitores',
-    image: ASSETS.displayXdr,
+    image: '/assets/dock/monitores.png',
+    transparentPng: true,
   },
   {
     id: 'dock-impressoras',
     label: 'Impressoras',
     categoryTarget: 'impressoras',
-    image: catPrinterDarkImg,
+    image: '/assets/dock/impressoras.png',
+    transparentPng: true,
   },
   {
     id: 'dock-smart-tvs',
     label: 'Smart TVs',
     categoryTarget: 'smart-tvs',
-    image: catSmartTvDarkImg,
+    image: '/assets/dock/smart-tvs.png',
     badge4K: true,
+    transparentPng: true,
   },
   {
     id: 'dock-acessorios',
     label: 'Acessórios',
     categoryTarget: 'acessorios',
-    image: catHeadphonesDarkImg,
+    image: '/assets/dock/acessorios.png',
+    transparentPng: true,
   },
   {
     id: 'dock-assistencia',

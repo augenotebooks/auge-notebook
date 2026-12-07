@@ -16,6 +16,11 @@ import { FinishId, ScreenSize } from '../data/augeCatalog';
 import { formatBRLDecimal } from '../data/storeCatalog';
 import type { AuthUser, StoreProduct } from '../types/catalog';
 import {
+  getCategoryPath,
+  isModifiedMouseEvent,
+  ROUTE_PATHS,
+} from '../utils/navigation';
+import {
   buildDirectProductWhatsAppLink,
   buildProductShareUrl,
 } from './CartDrawer';
@@ -26,7 +31,7 @@ interface ProductPresentationViewProps {
   activeProduct: StoreProduct;
   allProducts: StoreProduct[];
   currentUser: AuthUser | null;
-  onNavigateHome: () => void;
+  onNavigatePath: (path: string) => void;
   onSelectProduct: (productId: string) => void;
   onAddToCart: (product: StoreProduct, quantity?: number) => void;
   onOpenConfigurator: (size?: ScreenSize, finish?: FinishId) => void;
@@ -37,7 +42,7 @@ export function ProductPresentationView({
   activeProduct,
   allProducts,
   currentUser,
-  onNavigateHome,
+  onNavigatePath,
   onSelectProduct,
   onAddToCart,
   onOpenConfigurator,
@@ -99,18 +104,36 @@ export function ProductPresentationView({
       <div className="border-b border-white/[0.08] bg-[#080d16]/95 px-4 sm:px-6 py-3.5">
         <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-[13px] text-[#86868b] min-w-0">
-            <button
-              type="button"
-              onClick={onNavigateHome}
+            <a
+              href={ROUTE_PATHS.store}
+              onClick={(e) => {
+                if (isModifiedMouseEvent(e)) return;
+                e.preventDefault();
+                onNavigatePath(ROUTE_PATHS.store);
+              }}
               className="inline-flex items-center gap-1 font-medium text-[#00a8f3] hover:underline whitespace-nowrap shrink-0"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-              Voltar ao catálogo
-            </button>
+              Voltar à loja
+            </a>
             <span aria-hidden="true">/</span>
-            <span className="hidden sm:inline truncate">
-              {activeProduct.subfolder}
-            </span>
+            {activeProduct.categories[0] ? (
+              <a
+                href={getCategoryPath(activeProduct.categories[0])}
+                onClick={(e) => {
+                  if (isModifiedMouseEvent(e)) return;
+                  e.preventDefault();
+                  onNavigatePath(getCategoryPath(activeProduct.categories[0]));
+                }}
+                className="hidden sm:inline truncate hover:text-white"
+              >
+                {activeProduct.subfolder}
+              </a>
+            ) : (
+              <span className="hidden sm:inline truncate">
+                {activeProduct.subfolder}
+              </span>
+            )}
             <span aria-hidden="true" className="hidden sm:inline">
               /
             </span>
@@ -318,13 +341,17 @@ export function ProductPresentationView({
                     Simular variação de tela / hardware
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={onOpenTradeIn}
+                <a
+                  href={ROUTE_PATHS.tradeIn}
+                  onClick={(e) => {
+                    if (isModifiedMouseEvent(e)) return;
+                    e.preventDefault();
+                    onOpenTradeIn();
+                  }}
                   className="font-medium text-[#94a3b8] hover:text-white hover:underline"
                 >
                   Usar meu notebook na troca
-                </button>
+                </a>
               </div>
             </div>
 
@@ -451,14 +478,18 @@ export function ProductPresentationView({
                   Outros equipamentos em estoque
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={onNavigateHome}
+              <a
+                href={ROUTE_PATHS.store}
+                onClick={(e) => {
+                  if (isModifiedMouseEvent(e)) return;
+                  e.preventDefault();
+                  onNavigatePath(ROUTE_PATHS.store);
+                }}
                 className="inline-flex items-center gap-1 text-[14px] font-medium text-[#00a8f3] hover:underline"
               >
                 Ver catálogo completo
                 <ChevronRight className="h-4 w-4" aria-hidden="true" />
-              </button>
+              </a>
             </div>
 
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">

@@ -1,14 +1,8 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
-import {
-  CheckCircle2,
-  ChevronRight,
-  ExternalLink,
-  Search,
-  Wrench,
-  X,
-} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ChevronRight, Search, X } from 'lucide-react';
 import { motion, MotionConfig } from 'motion/react';
 import { AdminDashboardView } from './components/AdminDashboardView';
+import { AssistancePage } from './components/AssistancePage';
 import { AuthAccountModal } from './components/AuthAccountModal';
 import { CartDrawer, CartItem } from './components/CartDrawer';
 import { ConfiguratorDrawer } from './components/ConfiguratorDrawer';
@@ -19,26 +13,33 @@ import { ProductShelfCarousel } from './components/ProductShelfCarousel';
 import { ReasonsToBuyCarousel } from './components/ReasonsToBuyCarousel';
 import { ResilientImage } from './components/ResilientImage';
 import { StoreHeroBannerCarousel } from './components/StoreHeroBannerCarousel';
-import { TradeInSection } from './components/TradeInSection';
+import { StorePage } from './components/StorePage';
+import { TradeInPage } from './components/TradeInPage';
 import { WhatsAppIcon } from './components/WhatsAppIcon';
 import { FinishId, ScreenSize } from './data/augeCatalog';
 import {
   buildWhatsAppLink,
-  ProductCategory,
   STORE_PRODUCTS,
   StoreProduct,
   WHATSAPP_DISPLAY,
 } from './data/storeCatalog';
 import type { AuthUser } from './types/catalog';
-
-type AppView = 'home' | 'product' | 'admin';
+import {
+  getCategoryPath,
+  getDocumentTitle,
+  getProductPath,
+  ParsedRoute,
+  parseLocation,
+  ROUTE_PATHS,
+} from './utils/navigation';
 
 export default function App() {
-  const [view, setView] = useState<AppView>('home');
+  const [route, setRoute] = useState<ParsedRoute>(() =>
+    parseLocation(window.location.pathname, window.location.search)
+  );
+  const [adminDashboardOpen, setAdminDashboardOpen] = useState(false);
+
   const [liveProducts, setLiveProducts] = useState<StoreProduct[]>(STORE_PRODUCTS);
-  const [activeCategory, setActiveCategory] = useState<ProductCategory>('all');
-  const [activeProductId, setActiveProductId] =
-    useState<string>('asus-vivobook-15');
 
   // Auth state strictly in React memory (never localStorage)
   const [authToken, setAuthToken] = useState<string | null>(null);
@@ -55,10 +56,6 @@ export default function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [assistanceOpen, setAssistanceOpen] = useState(false);
-  const [assistanceDevice, setAssistanceDevice] = useState('Notebook / Laptop');
-  const [assistanceIssue, setAssistanceIssue] = useState('');
-  const [assistanceReady, setAssistanceReady] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
 
   const [selectedSize, setSelectedSize] = useState<ScreenSize>('14');
@@ -68,31 +65,37 @@ export default function App() {
     document.documentElement.classList.add('dark');
   }, []);
 
-  // Support deep linking directly to a product via /?produto=<id>
+  // Sync route state with browser Back / Forward buttons
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const requestedProduct = params.get('produto')?.trim();
-    if (!requestedProduct) return;
-    const match = liveProducts.find((p) => p.id === requestedProduct);
-    if (match) {
-      setActiveProductId(match.id);
-      setView('product');
-    }
-  }, [liveProducts]);
+    const handlePopState = () => {
+      setAdminDashboardOpen(false);
+      setRoute(parseLocation(window.location.pathname, window.location.search));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Keep browser tab title synchronized with the active page/category/product
+  useEffect(() => {
+    const effectiveRoute: ParsedRoute =
+      adminDashboardOpen && currentUser?.role === 'admin' && authToken
+        ? { page: 'admin', category: 'all', productId: null }
+        : route;
+    document.title = getDocumentTitle(effectiveRoute, liveProducts);
+  }, [route, liveProducts, adminDashboardOpen, currentUser, authToken]);
 
   useEffect(() => {
-    if (!searchOpen && !assistanceOpen && !accountOpen && !cartOpen) return;
+    if (!searchOpen && !accountOpen && !cartOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setSearchOpen(false);
-        setAssistanceOpen(false);
         setAccountOpen(false);
         setCartOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [searchOpen, assistanceOpen, accountOpen, cartOpen]);
+  }, [searchOpen, accountOpen, cartOpen]);
 
   useEffect(() => {
     let active = true;
@@ -139,66 +142,37 @@ export default function App() {
     setDrawerOpen(true);
   };
 
-  const updateProductQueryUrl = (productId: string | null) => {
-    try {
-      const url = new URL(window.location.href);
-      if (productId) {
-        url.searchParams.set('produto', productId);
-      } else {
-        url.searchParams.delete('produto');
+  const navigateTo = useCallback(
+    (targetPath: string, options?: { replace?: boolean }) => {
+      setAdminDashboardOpen(false);
+      setSearchOpen(false);
+      try {
+        const targetUrl = new URL(targetPath, window.location.origin);
+        const normalizedTarget = targetUrl.pathname + targetUrl.search;
+        const current = window.location.pathname + window.location.search;
+
+        if (normalizedTarget !== current) {
+          if (options?.replace) {
+            window.history.replaceState({}, '', normalizedTarget);
+          } else {
+            window.history.pushState({}, '', normalizedTarget);
+          }
+        }
+        setRoute(parseLocation(targetUrl.pathname, targetUrl.search));
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      } catch {
+        setRoute(parseLocation(ROUTE_PATHS.home, ''));
       }
-      window.history.replaceState({}, '', url.pathname + url.search);
-    } catch {
-      // ignore history errors
-    }
-  };
+    },
+    []
+  );
 
-  const navigateHome = () => {
-    setView('home');
-    setActiveCategory('all');
-    updateProductQueryUrl(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleSelectCategory = (category: ProductCategory) => {
-    setActiveCategory(category);
-    updateProductQueryUrl(null);
-    if (view !== 'home') {
-      setView('home');
-      window.setTimeout(() => {
-        document
-          .getElementById('categorias')
-          ?.scrollIntoView({ behavior: 'smooth' });
-      }, 60);
-    } else {
-      document
-        .getElementById('categorias')
-        ?.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
-
-  const handleOpenTradeIn = () => {
-    updateProductQueryUrl(null);
-    if (view !== 'home') {
-      setView('home');
-      window.setTimeout(() => {
-        document
-          .getElementById('compramos-seu-notebook')
-          ?.scrollIntoView({ behavior: 'smooth' });
-      }, 60);
-    } else {
-      document
-        .getElementById('compramos-seu-notebook')
-        ?.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
-
-  const handleExploreProduct = (productId: string) => {
-    setActiveProductId(productId);
-    setView('product');
-    updateProductQueryUrl(productId);
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  };
+  const handleExploreProduct = useCallback(
+    (productId: string) => {
+      navigateTo(getProductPath(productId));
+    },
+    [navigateTo]
+  );
 
   const commitAddToCart = (product: StoreProduct, quantity = 1) => {
     setCart((prev) => {
@@ -259,23 +233,14 @@ export default function App() {
     setAuthToken(null);
     setCurrentUser(null);
     setPendingCartAdd(null);
-    if (view === 'admin') {
-      setView('home');
-    }
+    setAdminDashboardOpen(false);
   };
-
-  const handleAssistanceSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    setAssistanceReady(true);
-  };
-
-  const assistanceWhatsAppMessage = `Olá, equipe AUGE Notebooks! Preciso de atendimento na Assistência Técnica para: *${assistanceDevice}*.${assistanceIssue.trim() ? `\nDescrição do serviço: ${assistanceIssue.trim()}` : ''}`;
 
   const activeProduct =
-    liveProducts.find((p) => p.id === activeProductId) ?? liveProducts[0];
+    liveProducts.find((p) => p.id === route.productId) ?? liveProducts[0];
 
   // Strict role guard: only verified admin sessions can view AdminDashboardView
-  if (view === 'admin' && currentUser?.role === 'admin' && authToken) {
+  if (adminDashboardOpen && currentUser?.role === 'admin' && authToken) {
     return (
       <MotionConfig reducedMotion="user">
         <AdminDashboardView
@@ -286,12 +251,15 @@ export default function App() {
             setAuthToken(nextToken);
             setCurrentUser(nextUser);
             if (!nextToken || nextUser?.role !== 'admin') {
-              setView('home');
+              setAdminDashboardOpen(false);
             }
           }}
           onProductsChanged={setLiveProducts}
-          onExitDashboard={navigateHome}
-          onPreviewProductInStore={(productId) => handleExploreProduct(productId)}
+          onExitDashboard={() => setAdminDashboardOpen(false)}
+          onPreviewProductInStore={(productId) => {
+            setAdminDashboardOpen(false);
+            handleExploreProduct(productId);
+          }}
         />
       </MotionConfig>
     );
@@ -301,6 +269,8 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen overflow-x-clip bg-[#05070b] text-[#f5f5f7]">
         <Navbar
+          activePage={route.page}
+          activeCategory={route.category}
           cartCount={totalCartCount}
           currentUser={currentUser}
           onOpenCart={() => setCartOpen(true)}
@@ -309,64 +279,65 @@ export default function App() {
             setPendingCartAdd(null);
             setAccountOpen(true);
           }}
-          onOpenAssistance={() => {
-            setAssistanceReady(false);
-            setAssistanceOpen(true);
-          }}
-          onNavigateHome={navigateHome}
-          onSelectCategory={handleSelectCategory}
-          onOpenTradeIn={handleOpenTradeIn}
+          onNavigatePath={navigateTo}
         />
 
-        {view === 'home' ? (
+        {route.page === 'home' && (
           <main>
-            <StoreHeroBannerCarousel
-              onSelectCategory={handleSelectCategory}
-              onOpenAssistance={() => {
-                setAssistanceReady(false);
-                setAssistanceOpen(true);
-              }}
-              onOpenTradeIn={handleOpenTradeIn}
-            />
+            <StoreHeroBannerCarousel onNavigatePath={navigateTo} />
             <ProductShelfCarousel
               products={liveProducts}
               currentUser={currentUser}
-              activeCategory={activeCategory}
-              onChangeCategory={setActiveCategory}
+              activeCategory="all"
+              onChangeCategory={(cat) => navigateTo(getCategoryPath(cat))}
               onExploreProduct={handleExploreProduct}
               onAddToCart={(product) => handleAddToCart(product, 1)}
               onBuyProduct={(size, finish) => openConfigurator(size, finish)}
+              onOpenTradeIn={() => navigateTo(ROUTE_PATHS.tradeIn)}
             />
-            <TradeInSection />
             <ReasonsToBuyCarousel
               onOpenStoreConfigurator={() => openConfigurator('14', 'space-black')}
-              onNavigateToTradeIn={handleOpenTradeIn}
-              onSelectSeminovos={() => handleSelectCategory('seminovos')}
+              onNavigateToTradeIn={() => navigateTo(ROUTE_PATHS.tradeIn)}
+              onSelectSeminovos={() => navigateTo(getCategoryPath('seminovos'))}
             />
           </main>
-        ) : (
+        )}
+
+        {route.page === 'store' && (
+          <StorePage
+            products={liveProducts}
+            currentUser={currentUser}
+            activeCategory={route.category}
+            onChangeCategory={(cat) => navigateTo(getCategoryPath(cat))}
+            onExploreProduct={handleExploreProduct}
+            onAddToCart={(product) => handleAddToCart(product, 1)}
+            onBuyProduct={(size, finish) => openConfigurator(size, finish)}
+            onNavigatePath={navigateTo}
+          />
+        )}
+
+        {route.page === 'trade-in' && (
+          <TradeInPage onNavigatePath={navigateTo} />
+        )}
+
+        {route.page === 'assistance' && (
+          <AssistancePage onNavigatePath={navigateTo} />
+        )}
+
+        {route.page === 'product' && (
           <ProductPresentationView
             activeProduct={activeProduct}
             allProducts={liveProducts}
             currentUser={currentUser}
-            onNavigateHome={navigateHome}
+            onNavigatePath={navigateTo}
             onSelectProduct={handleExploreProduct}
             onAddToCart={handleAddToCart}
             onOpenConfigurator={openConfigurator}
-            onOpenTradeIn={handleOpenTradeIn}
+            onOpenTradeIn={() => navigateTo(ROUTE_PATHS.tradeIn)}
           />
         )}
 
-        <Footer
-          onNavigateHome={navigateHome}
-          onSelectCategory={handleSelectCategory}
-          onOpenShowcase={() => handleExploreProduct('asus-vivobook-15')}
-          onOpenTradeIn={handleOpenTradeIn}
-          onOpenAssistance={() => {
-            setAssistanceReady(false);
-            setAssistanceOpen(true);
-          }}
-        />
+        <Footer onNavigatePath={navigateTo} />
 
         {/* Quick Search Modal */}
         {searchOpen && (
@@ -446,126 +417,6 @@ export default function App() {
           </div>
         )}
 
-        {/* Assistência Técnica Modal */}
-        {assistanceOpen && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
-            onClick={() => setAssistanceOpen(false)}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Assistência Técnica Especializada AUGE"
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="gpu-layer w-full max-w-lg rounded-[28px] border border-[#2b323c] bg-[#11151b] p-7 text-[#f5f5f7] shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#0071e3]/15 text-[#00a8f3]">
-                    <Wrench className="h-5 w-5" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#00a8f3]">
-                      Brasília / DF · Suporte Especializado
-                    </p>
-                    <h3 className="font-display text-[22px] font-semibold text-white">
-                      Assistência Técnica AUGE
-                    </h3>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setAssistanceOpen(false)}
-                  aria-label="Fechar assistência técnica"
-                  className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1b2028] text-[#cccccc] hover:text-white"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              <p className="mt-4 text-[14px] leading-[1.55] text-[#a7afb9]">
-                Manutenção preventiva, limpeza e troca de pasta térmica, upgrade de SSD NVMe e memória RAM, substituição de bateria, tela e diagnóstico de placa em Brasília.
-              </p>
-
-              {assistanceReady ? (
-                <div className="mt-5 space-y-4 rounded-2xl border border-emerald-500/30 bg-emerald-950/20 p-4">
-                  <div className="flex items-center gap-2 text-emerald-400">
-                    <CheckCircle2 className="h-5 w-5 shrink-0" />
-                    <p className="text-[14px] font-semibold">
-                      Atendimento preparado para o WhatsApp
-                    </p>
-                  </div>
-                  <p className="text-[13px] text-[#d1d5db] whitespace-pre-wrap">
-                    {assistanceWhatsAppMessage}
-                  </p>
-                  <a
-                    href={buildWhatsAppLink(assistanceWhatsAppMessage)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex w-full items-center justify-center gap-2 rounded-full bg-[#0071e3] px-5 py-3 text-[14px] font-medium text-white hover:bg-[#0077ed]"
-                  >
-                    Enviar solicitação no WhatsApp
-                    <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                  </a>
-                </div>
-              ) : (
-                <form onSubmit={handleAssistanceSubmit} className="mt-5 space-y-4">
-                  <div>
-                    <label
-                      htmlFor="assist-device"
-                      className="mb-1.5 block text-[12px] font-medium text-[#a1a7b3]"
-                    >
-                      Tipo de equipamento
-                    </label>
-                    <select
-                      id="assist-device"
-                      value={assistanceDevice}
-                      onChange={(e) => setAssistanceDevice(e.target.value)}
-                      className="w-full rounded-xl border border-[#2b323c] bg-[#0a0f18] px-3.5 py-2.5 text-[14px] text-white"
-                    >
-                      <option value="Notebook / Laptop">Notebook / Laptop</option>
-                      <option value="Apple MacBook">Apple MacBook</option>
-                      <option value="Computador Desktop / Gamer">
-                        Computador Desktop / Gamer
-                      </option>
-                      <option value="Monitor / Impressora">
-                        Monitor / Impressora
-                      </option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="assist-issue"
-                      className="mb-1.5 block text-[12px] font-medium text-[#a1a7b3]"
-                    >
-                      O que você precisa?
-                    </label>
-                    <textarea
-                      id="assist-issue"
-                      rows={3}
-                      value={assistanceIssue}
-                      onChange={(e) => setAssistanceIssue(e.target.value)}
-                      placeholder="Ex.: Upgrade para SSD 1 TB, limpeza interna, troca de bateria ou orçamento de tela..."
-                      className="w-full rounded-xl border border-[#2b323c] bg-[#0a0f18] px-3.5 py-2.5 text-[14px] text-white placeholder:text-[#6e7681]"
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="w-full rounded-full bg-[#0071e3] py-3 text-[14px] font-semibold text-white transition-colors hover:bg-[#0077ed]"
-                  >
-                    Preparar atendimento técnico
-                  </button>
-                </form>
-              )}
-            </motion.div>
-          </div>
-        )}
-
         {/* Auth & Account Modal (Login, Sign Up, Admin-only Dashboard shortcut) */}
         <AuthAccountModal
           isOpen={accountOpen}
@@ -580,11 +431,11 @@ export default function App() {
           onAuthSuccess={handleAuthSuccess}
           onLogout={handleLogout}
           onOpenCart={() => setCartOpen(true)}
-          onOpenTradeIn={handleOpenTradeIn}
+          onOpenTradeIn={() => navigateTo(ROUTE_PATHS.tradeIn)}
           onOpenAdminDashboard={() => {
             if (currentUser?.role === 'admin' && authToken) {
               setAccountOpen(false);
-              setView('admin');
+              setAdminDashboardOpen(true);
               window.scrollTo({ top: 0, behavior: 'auto' });
             }
           }}

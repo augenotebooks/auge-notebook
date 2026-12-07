@@ -15,8 +15,6 @@ import {
   ProductCategory,
   STORE_PRODUCTS,
   StoreProduct,
-  USAGE_AREAS,
-  UsageArea,
 } from '../data/storeCatalog';
 import type { AuthUser } from '../types/catalog';
 import { useSmoothScrollProgress } from '../hooks/useSmoothScrollMotion';
@@ -29,6 +27,11 @@ import { HardwareVisual } from './HardwareVisual';
 import { ResilientImage } from './ResilientImage';
 import { ShoppingCart } from 'lucide-react';
 import { buildWhatsAppLink } from '../data/storeCatalog';
+import {
+  getCategoryPath,
+  isModifiedMouseEvent,
+  ROUTE_PATHS,
+} from '../utils/navigation';
 
 interface ProductShelfCarouselProps {
   products?: StoreProduct[];
@@ -38,6 +41,9 @@ interface ProductShelfCarouselProps {
   onExploreProduct: (productId: string) => void;
   onAddToCart: (product: StoreProduct) => void;
   onBuyProduct: (size: ScreenSize, finish: FinishId) => void;
+  onOpenTradeIn?: () => void;
+  eyebrowOverride?: string;
+  titleOverride?: string;
 }
 
 export function ProductShelfCarousel({
@@ -48,9 +54,10 @@ export function ProductShelfCarousel({
   onExploreProduct,
   onAddToCart,
   onBuyProduct,
+  onOpenTradeIn,
+  eyebrowOverride,
+  titleOverride,
 }: ProductShelfCarouselProps) {
-  const [selectedSubfolder, setSelectedSubfolder] = useState<string>('all');
-  const [selectedArea, setSelectedArea] = useState<UsageArea>('all');
   const [selectedSwatches, setSelectedSwatches] = useState<Record<string, number>>(
     {}
   );
@@ -71,10 +78,6 @@ export function ProductShelfCarousel({
   const shelfY = useTransform(smoothScroll, [0, 1], [28, 0]);
 
   useEffect(() => {
-    setSelectedSubfolder('all');
-  }, [activeCategory]);
-
-  useEffect(() => {
     if (!detailProduct && !whatsappProduct) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -86,25 +89,11 @@ export function ProductShelfCarousel({
     return () => window.removeEventListener('keydown', onKey);
   }, [detailProduct, whatsappProduct]);
 
-  const currentCategoryTab =
-    CATEGORY_TABS.find((t) => t.id === activeCategory) ?? CATEGORY_TABS[0];
-
-  const availableSubfolders =
-    activeCategory === 'all'
-      ? Array.from(new Set(products.map((p) => p.subfolder)))
-      : currentCategoryTab.subfolders;
-
   const filteredProducts = products.filter((product) => {
     if (
       activeCategory !== 'all' &&
       !product.categories.includes(activeCategory)
     ) {
-      return false;
-    }
-    if (selectedSubfolder !== 'all' && product.subfolder !== selectedSubfolder) {
-      return false;
-    }
-    if (selectedArea !== 'all' && product.area !== selectedArea) {
       return false;
     }
     return true;
@@ -167,111 +156,73 @@ export function ProductShelfCarousel({
       className="contain-section border-t border-white/[0.06] bg-[#05070b] pt-10 pb-14 md:pt-16 md:pb-24 px-4 sm:px-6 text-[#f5f5f7]"
     >
       <div className="mx-auto max-w-[1380px]">
-        {/* Section Heading */}
-        <div className="mb-6 sm:mb-8 flex flex-col gap-2.5 sm:gap-3 px-0.5 md:flex-row md:items-end md:justify-between">
+        {/* Clean Editorial Header */}
+        <div className="mb-6 sm:mb-8 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
           <div>
-            <p className="text-[11px] sm:text-[12px] font-semibold uppercase tracking-[0.16em] text-[#00a8f3]">
-              Estoque &amp; Curadoria
+            <p className="text-[11px] sm:text-[12px] font-semibold uppercase tracking-[0.18em] text-[#00a8f3]">
+              {eyebrowOverride ?? 'Estoque & Curadoria'}
             </p>
-            <h2 className="mt-1 font-display text-[28px] sm:text-[42px] lg:text-[46px] font-semibold leading-[1.08] tracking-[-0.03em] text-[#f5f5f7]">
-              Novidades e ofertas.
+            <h2 className="mt-1.5 font-display text-[28px] sm:text-[42px] lg:text-[46px] font-semibold leading-[1.06] tracking-[-0.03em] text-white">
+              {titleOverride ?? 'Novidades e ofertas.'}
             </h2>
           </div>
-          <p className="max-w-sm text-[13.5px] sm:text-[15px] leading-[1.48] text-[#86868b]">
-            Escolha uma categoria e consulte com nossa equipe as opções disponíveis hoje em Brasília.
-          </p>
+
+          <div className="flex flex-col items-start md:items-end gap-1.5">
+            <p className="max-w-sm text-[13.5px] sm:text-[14.5px] leading-[1.45] text-[#86868b] md:text-right">
+              Curadoria selecionada com pronta entrega em Brasília.
+            </p>
+            <p className="inline-flex items-center gap-2 text-[12px] font-medium text-[#94a3b8] tabular-nums">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full bg-[#00a8f3] shadow-[0_0_8px_rgba(0,168,243,0.9)]"
+              />
+              {filteredProducts.length}{' '}
+              {filteredProducts.length === 1 ? 'item' : 'itens'} ·{' '}
+              {totalUnitsInView}{' '}
+              {totalUnitsInView === 1 ? 'unidade disponível' : 'unidades disponíveis'}
+            </p>
+          </div>
         </div>
 
-        {/* Main Categories Bar: Sleek Horizontal Scroll on Mobile (Zero Oval Balloon) */}
-        <div className="mb-4 sm:mb-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 sm:gap-4">
+        {/* Minimalist Hairline Category Strip: Real Links to /loja/<categoria> */}
+        <div className="mb-7 sm:mb-9 border-b border-white/[0.08]">
           <div
             role="tablist"
             aria-label="Categorias do estoque"
-            className="flex w-full lg:w-auto flex-nowrap lg:flex-wrap items-center gap-1 overflow-x-auto lg:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-full bg-[#11151b] p-1.5 border border-[#2b323c]"
+            className="flex items-center gap-5 sm:gap-7 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {CATEGORY_TABS.map((tab) => {
               const active = tab.id === activeCategory;
               return (
-                <button
+                <a
                   key={tab.id}
+                  href={getCategoryPath(tab.id)}
                   role="tab"
                   aria-selected={active}
-                  type="button"
-                  onClick={() => {
+                  onClick={(e) => {
+                    if (isModifiedMouseEvent(e)) return;
+                    e.preventDefault();
                     onChangeCategory(tab.id);
                     if (trackRef.current) {
                       trackRef.current.scrollTo({ left: 0, behavior: 'smooth' });
                     }
                   }}
-                  className={`rounded-full px-3.5 sm:px-4 py-1.5 text-[12.5px] sm:text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors duration-150 ${
+                  className={`relative pb-3.5 pt-1 text-[13px] sm:text-[13.5px] whitespace-nowrap shrink-0 transition-colors duration-150 ${
                     active
-                      ? 'bg-[#0071e3] text-white shadow-[0_0_14px_rgba(0,113,227,0.45)]'
-                      : 'text-[#a1a7b3] hover:text-white hover:bg-white/[0.06]'
+                      ? 'font-semibold text-white'
+                      : 'font-medium text-[#86868b] hover:text-[#e5e7eb]'
                   }`}
                 >
                   {tab.label}
-                </button>
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-gradient-to-r from-[#0071e3] via-[#38bdf8] to-[#0071e3] shadow-[0_0_12px_rgba(0,168,243,0.85)]"
+                    />
+                  )}
+                </a>
               );
             })}
-          </div>
-
-          <p className="px-0.5 text-[12px] sm:text-[13px] text-[#86868b] tabular-nums">
-            {filteredProducts.length} itens · {totalUnitsInView} unidades em estoque
-          </p>
-        </div>
-
-        {/* Subfolders & Usage Areas Filter Row: Compact Single-Row Horizontal Scroll on Mobile */}
-        <div className="mb-7 sm:mb-10 flex flex-col gap-3 border-y border-white/[0.07] py-3 sm:py-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 lg:overflow-visible lg:flex-wrap lg:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <span className="mr-0.5 shrink-0 text-[12px] font-medium text-[#86868b]">
-              Subpastas:
-            </span>
-            <button
-              type="button"
-              onClick={() => setSelectedSubfolder('all')}
-              className={`rounded-lg px-3 py-1.5 text-[12px] font-medium whitespace-nowrap shrink-0 transition-colors duration-150 ${
-                selectedSubfolder === 'all'
-                  ? 'bg-[#f5f5f7] text-[#05070b]'
-                  : 'bg-[#11151b] text-[#cccccc] border border-[#2b323c] hover:text-white'
-              }`}
-            >
-              Todas
-            </button>
-            {availableSubfolders.map((sub) => (
-              <button
-                key={sub}
-                type="button"
-                onClick={() => setSelectedSubfolder(sub)}
-                className={`rounded-lg px-3 py-1.5 text-[12px] font-medium whitespace-nowrap shrink-0 transition-colors duration-150 ${
-                  selectedSubfolder === sub
-                    ? 'bg-[#f5f5f7] text-[#05070b]'
-                    : 'bg-[#11151b] text-[#cccccc] border border-[#2b323c] hover:text-white'
-                }`}
-              >
-                {sub}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <label
-              htmlFor="area-select"
-              className="text-[12px] font-medium text-[#86868b] shrink-0"
-            >
-              Área:
-            </label>
-            <select
-              id="area-select"
-              value={selectedArea}
-              onChange={(e) => setSelectedArea(e.target.value as UsageArea)}
-              className="w-full sm:w-auto rounded-lg border border-[#2b323c] bg-[#11151b] px-3 py-1.5 text-[12px] font-medium text-[#f5f5f7]"
-            >
-              {USAGE_AREAS.map((area) => (
-                <option key={area.id} value={area.id}>
-                  {area.label}
-                </option>
-              ))}
-            </select>
           </div>
         </div>
 
@@ -281,17 +232,17 @@ export function ProductShelfCarousel({
             <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-[#00a8f3]">
               {isConsultativeCategory
                 ? `Curadoria ${categoryTabLabel} · Brasília`
-                : 'Filtro aplicado'}
+                : 'Categoria'}
             </p>
             <h3 className="mt-2 font-display text-[24px] sm:text-[28px] font-semibold text-white">
               {isConsultativeCategory
                 ? `${categoryTabLabel} sob consulta e encomenda direta.`
-                : 'Nenhum item encontrado nesta combinação de subpasta e área.'}
+                : `Nenhum item disponível em ${categoryTabLabel} no momento.`}
             </h3>
             <p className="mx-auto mt-2.5 max-w-xl text-[14px] leading-[1.55] text-[#9ca3af]">
               {isConsultativeCategory
                 ? `Temos fornecedores homologados e modelos selecionados em ${categoryTabLabel.toLowerCase()}. Fale direto com a equipe AUGE para consultar disponibilidade imediata em Brasília.`
-                : 'Limpe os filtros ativos para visualizar todos os notebooks, MacBooks, computadores e smartphones em estoque.'}
+                : 'Veja todos os notebooks, MacBooks, computadores e smartphones em estoque.'}
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               {isConsultativeCategory && (
@@ -309,11 +260,7 @@ export function ProductShelfCarousel({
               )}
               <button
                 type="button"
-                onClick={() => {
-                  onChangeCategory('all');
-                  setSelectedSubfolder('all');
-                  setSelectedArea('all');
-                }}
+                onClick={() => onChangeCategory('all')}
                 className="rounded-full border border-[#2b323c] bg-[#1b2028] px-5 py-2.5 text-[14px] font-medium text-[#f5f5f7] transition-colors hover:border-white/30 hover:bg-[#232a35]"
               >
                 Ver todo o estoque
@@ -446,7 +393,12 @@ export function ProductShelfCarousel({
               <p className="text-[13px] text-[#6e6e73] dark:text-[var(--color-ash-gray)]">
                 Não encontrou o que procura?{' '}
                 <a
-                  href="#compramos-seu-notebook"
+                  href={ROUTE_PATHS.tradeIn}
+                  onClick={(e) => {
+                    if (isModifiedMouseEvent(e) || !onOpenTradeIn) return;
+                    e.preventDefault();
+                    onOpenTradeIn();
+                  }}
                   className="font-medium text-[var(--color-deep-link)] dark:text-[var(--color-link-blue)] hover:underline"
                 >
                   Conte para a equipe Auge

@@ -16,6 +16,11 @@ import {
   formatBRLDecimal,
 } from '../data/storeCatalog';
 import { useSmoothScrollProgress } from '../hooks/useSmoothScrollMotion';
+import {
+  getCategoryPath,
+  isModifiedMouseEvent,
+  ROUTE_PATHS,
+} from '../utils/navigation';
 import { ReasonVisual } from './HardwareVisual';
 
 export type InteractiveReasonId = 'payment' | 'tradein' | 'revision' | 'visit';
@@ -556,23 +561,19 @@ export function ReasonsToBuyCarousel({
                 </ul>
 
                 <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
+                  <a
+                    href={ROUTE_PATHS.tradeIn}
+                    onClick={(e) => {
+                      if (isModifiedMouseEvent(e)) return;
+                      e.preventDefault();
                       setActiveCardId(null);
-                      if (onNavigateToTradeIn) {
-                        onNavigateToTradeIn();
-                      } else {
-                        document
-                          .getElementById('compramos-seu-notebook')
-                          ?.scrollIntoView({ behavior: 'smooth' });
-                      }
+                      onNavigateToTradeIn?.();
                     }}
                     className="inline-flex items-center gap-2 rounded-xl bg-[#0071e3] px-5 py-2.5 text-[13px] font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#0077ed]"
                   >
                     Preencher avaliação gratuita
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                  </a>
                 </div>
               </div>
             )}
@@ -620,23 +621,19 @@ export function ReasonsToBuyCarousel({
                 </ul>
 
                 <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
+                  <a
+                    href={getCategoryPath('seminovos')}
+                    onClick={(e) => {
+                      if (isModifiedMouseEvent(e)) return;
+                      e.preventDefault();
                       setActiveCardId(null);
-                      if (onSelectSeminovos) {
-                        onSelectSeminovos();
-                      } else {
-                        document
-                          .getElementById('categorias')
-                          ?.scrollIntoView({ behavior: 'smooth' });
-                      }
+                      onSelectSeminovos?.();
                     }}
                     className="inline-flex items-center gap-2 rounded-xl bg-[#0071e3] px-5 py-2.5 text-[13px] font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#0077ed]"
                   >
                     Explorar seminovos em estoque
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                  </a>
                 </div>
               </div>
             )}
