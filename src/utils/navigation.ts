@@ -121,5 +121,5 @@ export function getDocumentTitle(
   if (route.page === 'admin') {
     return 'Painel Administrativo | AUGE Notebooks';
   }
-  return 'AUGE Notebooks — Tecnologia em outro nível';
+  return 'AUGE Notebooks — Tecnologia no nível mais alto';
 }
