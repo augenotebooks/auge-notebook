@@ -1,0 +1,38 @@
+{
+  "id": "lenovo-thinkcentre-m75s-gen2",
+  "sku": "AG-LEN-M75S-5700G",
+  "categories": [
+    "computadores"
+  ],
+  "subfolder": "Computadores Lenovo",
+  "area": "trabalho",
+  "areaLabel": "Produtividade & Trabalho",
+  "stockCount": 1,
+  "stockStatus": "Pronta entrega",
+  "conditionTag": "Seminovo",
+  "name": "Lenovo ThinkCentre M75s Gen 2 | AMD Ryzen 7 5700G",
+  "priceLabel": "R$ 2.499,00 no Pix",
+  "secondaryPriceLabel": "R$ 2.999,99 em 10x sem juros no cartão",
+  "fullPrice": 2499.0,
+  "interestFreeInstallments": 10,
+  "description": "Computador compacto de alto desempenho, ideal para empresas, escritórios e uso profissional. Lenovo ThinkCentre M75s Gen 2, Tipo de Máquina 11R7, Nº de Série PE0BQYM2, fabricado em 21/11/2023. Retirada em Brasília/DF.",
+  "specs": [
+    "Modelo ThinkCentre M75s Gen 2 (Tipo de Máquina 11R7) · Nº de Série PE0BQYM2 · Fabricado em 21/11/2023",
+    "AMD Ryzen 7 5700G · até 4,6 GHz · 8 núcleos e 16 threads",
+    "16 GB de memória RAM DDR4 3200 MHz",
+    "SSD 512 GB PCIe NVMe",
+    "Vídeo integrado AMD Radeon Vega 8",
+    "Wi-Fi 6 + Bluetooth 5.1",
+    "USB-C + 8 portas USB-A · HDMI + 2 DisplayPort",
+    "Windows 11 Pro · Gabinete compacto SFF"
+  ],
+  "swatches": [
+    {
+      "id": "black",
+      "label": "Preto",
+      "hex": "#111111"
+    }
+  ],
+  "photoSrc": "/uploads/lenovo-thinkcentre-m75s-gen2/capa.png",
+  "createdVia": "dashboard"
+}
