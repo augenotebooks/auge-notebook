@@ -281,14 +281,14 @@ export function StoreHeroBannerCarousel({
     >
       {/* Semantic accessible heading */}
       <h1 className="sr-only">
-        AUGE Notebooks — Tecnologia em outro nível. Notebooks, Apple e muito mais, com qualidade, segurança e o melhor atendimento.
+        AUGE Notebooks — Tecnologia no nível mais alto. Notebooks, Apple e muito mais, com qualidade, segurança e o melhor atendimento.
       </h1>
 
       {/* FULL-BLEED CUSTOM BANNER + 60FPS ANIMATED RIGHT LINES (ALL VIEWPORTS) */}
       <div className="relative w-full overflow-hidden bg-[#05070b]">
         <img
           src={HERO_BANNER_IMAGE}
-          alt="AUGE Notebooks — Tecnologia em outro nível"
+          alt="AUGE Notebooks — Tecnologia no nível mais alto"
           decoding="async"
           className="block h-auto w-full select-none"
         />
