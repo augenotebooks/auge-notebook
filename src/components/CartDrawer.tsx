@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { money, paymentPrices, paymentSummary } from '../data/paymentPricing';
 import { ExternalLink, Minus, Plus, ShoppingCart, Trash2, X } from 'lucide-react';
 import {
@@ -107,6 +107,191 @@ export function CartDrawer({
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
+  // ── Entrega (frete Melhor Envio) ──────────────────────────────────────────
+  interface DeliveryForm {
+    name: string;
+    email: string;
+    phone: string;
+    document: string;
+    postalCode: string;
+    address: string;
+    number: string;
+    complement: string;
+    district: string;
+    city: string;
+    state: string;
+  }
+
+  interface ShippingOption {
+    service_id: number;
+    service_name: string;
+    company_name: string;
+    price_cents: number;
+    delivery_time: number;
+    delivery_range_min?: number;
+    delivery_range_max?: number;
+  }
+
+  const [deliveryMode, setDeliveryMode] = useState<'delivery' | 'pickup'>(
+    'delivery'
+  );
+  const [delivery, setDelivery] = useState<DeliveryForm>({
+    name: currentUser?.name ?? '',
+    email: currentUser?.email ?? '',
+    phone: '',
+    document: '',
+    postalCode: '',
+    address: '',
+    number: '',
+    complement: '',
+    district: '',
+    city: '',
+    state: '',
+  });
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [shippingOptions, setShippingOptions] = useState<ShippingOption[]>(
+    []
+  );
+  const [selectedServiceId, setSelectedServiceId] = useState<number | null>(
+    null
+  );
+  const [quotePostalCode, setQuotePostalCode] = useState('');
+
+  const selectedShipping =
+    shippingOptions.find(
+      (option) => option.service_id === selectedServiceId
+    ) ?? null;
+  const freightCents =
+    deliveryMode === 'delivery' ? (selectedShipping?.price_cents ?? 0) : 0;
+
+  const onlyDigits = (value: string) => value.replace(/\D/g, '');
+  const formatCep = (value: string) => {
+    const digits = onlyDigits(value).slice(0, 8);
+    return digits.length > 5
+      ? `${digits.slice(0, 5)}-${digits.slice(5)}`
+      : digits;
+  };
+  const formatPhone = (value: string) => {
+    const digits = onlyDigits(value).slice(0, 11);
+    if (digits.length <= 2) return digits;
+    if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+    if (digits.length <= 10)
+      return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+  };
+  const formatDocument = (value: string) => {
+    const digits = onlyDigits(value).slice(0, 11);
+    if (digits.length <= 3) return digits;
+    if (digits.length <= 6)
+      return `${digits.slice(0, 3)}.${digits.slice(3)}`;
+    if (digits.length <= 9)
+      return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6)}`;
+    return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
+  };
+
+  // Preenche nome/e-mail quando o usuário entra na conta com o carrinho aberto.
+  useEffect(() => {
+    if (!currentUser) return;
+    setDelivery((prev) => ({
+      ...prev,
+      name: prev.name.trim() ? prev.name : currentUser.name,
+      email: prev.email.trim() ? prev.email : currentUser.email,
+    }));
+  }, [currentUser]);
+
+  // A cotação vale para os itens e o CEP atuais; mudou um dos dois, recalcula.
+  useEffect(() => {
+    setShippingOptions([]);
+    setSelectedServiceId(null);
+    setQuotePostalCode('');
+    setQuoteError(null);
+  }, [items]);
+
+  const updateDelivery = (field: keyof DeliveryForm, value: string) => {
+    if (field === 'postalCode') {
+      const digits = onlyDigits(value).slice(0, 8);
+      if (digits !== quotePostalCode) {
+        setShippingOptions([]);
+        setSelectedServiceId(null);
+        setQuotePostalCode('');
+      }
+    }
+    setDelivery((prev) => ({ ...prev, [field]: value }));
+  };
+
+  async function fillAddressFromCep(cepDigits: string) {
+    if (cepDigits.length !== 8) return;
+    try {
+      const res = await fetch(`https://viacep.com.br/ws/${cepDigits}/json/`);
+      const data = (await res.json().catch(() => null)) as {
+        erro?: boolean;
+        logradouro?: string;
+        bairro?: string;
+        localidade?: string;
+        uf?: string;
+      } | null;
+      if (!data || data.erro) return;
+      setDelivery((prev) => ({
+        ...prev,
+        address: prev.address.trim() ? prev.address : (data.logradouro ?? ''),
+        district: prev.district.trim() ? prev.district : (data.bairro ?? ''),
+        city: prev.city.trim() ? prev.city : (data.localidade ?? ''),
+        state: prev.state.trim() ? prev.state : (data.uf ?? ''),
+      }));
+    } catch {
+      // Sem preenchimento automático: o cliente completa manualmente.
+    }
+  }
+
+  async function fetchShippingQuote() {
+    const cepDigits = onlyDigits(delivery.postalCode);
+    if (cepDigits.length !== 8) {
+      setQuoteError('Informe um CEP válido com 8 dígitos.');
+      return;
+    }
+    await fillAddressFromCep(cepDigits);
+    setQuoteLoading(true);
+    setQuoteError(null);
+    setShippingOptions([]);
+    setSelectedServiceId(null);
+    try {
+      const res = await fetch('/api/checkout/shipping-quote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          postal_code: cepDigits,
+          items: items.map((item) => ({
+            id: item.product.id,
+            quantity: item.quantity,
+          })),
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        options?: ShippingOption[];
+        error?: string;
+      } | null;
+      if (!res.ok || !Array.isArray(data?.options)) {
+        setQuoteError(
+          data?.error || 'Não foi possível calcular o frete agora.'
+        );
+        return;
+      }
+      if (data.options.length === 0) {
+        setQuoteError('Nenhuma opção de frete para este CEP.');
+        return;
+      }
+      setShippingOptions(data.options);
+      setQuotePostalCode(cepDigits);
+    } catch {
+      setQuoteError(
+        'Não foi possível calcular o frete agora. Verifique sua conexão.'
+      );
+    } finally {
+      setQuoteLoading(false);
+    }
+  }
+
 
   if (!isOpen) return null;
 
@@ -142,9 +327,24 @@ export function CartDrawer({
       );
     });
 
+    if (deliveryMode === 'pickup') {
+      lines.push('*Entrega:* Retirada na loja');
+    } else if (delivery.name.trim()) {
+      const addressLine = [delivery.address, delivery.number, delivery.complement, delivery.district, `${delivery.city}/${delivery.state}`, `CEP ${formatCep(delivery.postalCode)}`]
+        .filter((part) => part && part.trim())
+        .join(', ');
+      lines.push(`*Cliente:* ${delivery.name} (${delivery.email} · ${formatPhone(delivery.phone)})`);
+      if (addressLine) lines.push(`*Entrega:* ${addressLine}`);
+      if (selectedShipping) {
+        lines.push(
+          `*Frete:* ${selectedShipping.company_name} ${selectedShipping.service_name} — ${money(selectedShipping.price_cents)}`
+        );
+      }
+    }
+
     if (pixTotal > 0) {
       if (couponApplied) lines.push(`*Cupom BEMVINDO5 −5%:* −${money(pixDiscount)} no Pix | −${money(cardDiscount)} no cartão (sujeito à confirmação de primeira compra)`);
-      lines.push(`*Total no Pix:* ${money(pixTotal - pixDiscount)}`, `*Total no cartão:* ${money(cardTotal - cardDiscount)} (até 18x com juros)`);
+      lines.push(`*Total no Pix:* ${money(pixTotal - pixDiscount + freightCents)}`, `*Total no cartão:* ${money(cardTotal - cardDiscount + freightCents)} (até 18x com juros)`);
     }
 
     return buildWhatsAppLink(lines.join('\n'));
@@ -153,6 +353,76 @@ export function CartDrawer({
   const handlePayOnline = async () => {
     if (checkoutLoading) return;
     setCheckoutError(null);
+
+    // Entrega: endereço completo + frete escolhido antes do pagamento.
+    let customer: Record<string, string> | undefined;
+    let shipping: Record<string, unknown> | undefined;
+    if (deliveryMode === 'delivery') {
+      const cepDigits = onlyDigits(delivery.postalCode);
+      if (delivery.name.trim().length < 3) {
+        setCheckoutError('Informe seu nome completo para a entrega.');
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(delivery.email.trim())) {
+        setCheckoutError('Informe um e-mail válido para a entrega.');
+        return;
+      }
+      if (onlyDigits(delivery.phone).length < 10) {
+        setCheckoutError('Informe um telefone com DDD para a entrega.');
+        return;
+      }
+      if (
+        onlyDigits(delivery.document) &&
+        onlyDigits(delivery.document).length !== 11
+      ) {
+        setCheckoutError('CPF inválido.');
+        return;
+      }
+      if (cepDigits.length !== 8) {
+        setCheckoutError('Informe um CEP válido com 8 dígitos.');
+        return;
+      }
+      if (
+        !delivery.address.trim() ||
+        !delivery.number.trim() ||
+        !delivery.district.trim() ||
+        !delivery.city.trim() ||
+        delivery.state.trim().length !== 2
+      ) {
+        setCheckoutError(
+          'Complete o endereço de entrega (rua, número, bairro, cidade e UF).'
+        );
+        return;
+      }
+      if (!selectedShipping || quotePostalCode !== cepDigits) {
+        setCheckoutError('Calcule o frete e escolha uma opção de entrega.');
+        return;
+      }
+      customer = {
+        name: delivery.name.trim(),
+        email: delivery.email.trim(),
+        phone: onlyDigits(delivery.phone),
+        document: onlyDigits(delivery.document),
+        postal_code: cepDigits,
+        address: delivery.address.trim(),
+        number: delivery.number.trim(),
+        complement: delivery.complement.trim(),
+        district: delivery.district.trim(),
+        city: delivery.city.trim(),
+        state_abbr: delivery.state.trim().toUpperCase(),
+      };
+      shipping = {
+        mode: 'delivery',
+        service_id: selectedShipping.service_id,
+        service_name: selectedShipping.service_name,
+        company_name: selectedShipping.company_name,
+        price_cents: selectedShipping.price_cents,
+        delivery_days: selectedShipping.delivery_time,
+      };
+    } else {
+      shipping = { mode: 'pickup' };
+    }
+
     setCheckoutLoading(true);
     try {
       const res = await fetch('/api/checkout/create', {
@@ -163,6 +433,8 @@ export function CartDrawer({
             id: item.product.id,
             quantity: item.quantity,
           })),
+          customer,
+          shipping,
         }),
       });
       const data = (await res.json().catch(() => null)) as {
@@ -337,6 +609,181 @@ export function CartDrawer({
                   Limpar carrinho
                 </button>
               </div>
+
+              {/* Entrega — endereço + frete (Melhor Envio) */}
+              <div className="rounded-2xl border border-[#2b323c] bg-[#11151b] p-4">
+                <h3 className="font-display text-[15.5px] font-semibold text-white">
+                  Entrega
+                </h3>
+                <div className="mt-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Modo de entrega">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={deliveryMode === 'delivery'}
+                    onClick={() => setDeliveryMode('delivery')}
+                    className={`rounded-full px-3 py-2.5 text-[13px] font-semibold transition-colors ${deliveryMode === 'delivery' ? 'bg-[#0071e3] text-white' : 'border border-[#2b323c] bg-[#05070b] text-[#cbd5e1] hover:border-white/30'}`}
+                  >
+                    Entrega (frete)
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={deliveryMode === 'pickup'}
+                    onClick={() => setDeliveryMode('pickup')}
+                    className={`rounded-full px-3 py-2.5 text-[13px] font-semibold transition-colors ${deliveryMode === 'pickup' ? 'bg-[#0071e3] text-white' : 'border border-[#2b323c] bg-[#05070b] text-[#cbd5e1] hover:border-white/30'}`}
+                  >
+                    Retirada na loja
+                  </button>
+                </div>
+
+                {deliveryMode === 'pickup' ? (
+                  <p className="mt-3 text-[12.5px] leading-relaxed text-[#94a3b8]">
+                    Retire na loja, sem frete: QSC 01, Lote 01, Loja 03 —
+                    Taguatinga Sul, Brasília/DF.
+                  </p>
+                ) : (
+                  <div className="mt-4 space-y-3">
+                    <div>
+                      <label htmlFor="delivery-name" className="mb-1 block text-[12px] font-medium text-[#94a3b8]">Nome completo</label>
+                      <input id="delivery-name" value={delivery.name} autoComplete="name"
+                        className="w-full rounded-xl border border-[#2b323c] bg-[#05070b] px-3 py-2.5 text-[13.5px] text-white placeholder:text-[#6e7681] focus:border-[#00a8f3] focus:outline-none"
+                        placeholder="Quem vai receber" maxLength={120}
+                        onChange={(e) => updateDelivery('name', e.target.value)} />
+                    </div>
+                    <div>
+                      <label htmlFor="delivery-email" className="mb-1 block text-[12px] font-medium text-[#94a3b8]">E-mail</label>
+                      <input id="delivery-email" value={delivery.email} autoComplete="email" inputMode="email"
+                        className="w-full rounded-xl border border-[#2b323c] bg-[#05070b] px-3 py-2.5 text-[13.5px] text-white placeholder:text-[#6e7681] focus:border-[#00a8f3] focus:outline-none"
+                        placeholder="voce@email.com" maxLength={120}
+                        onChange={(e) => updateDelivery('email', e.target.value)} />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label htmlFor="delivery-phone" className="mb-1 block text-[12px] font-medium text-[#94a3b8]">Telefone (DDD)</label>
+                        <input id="delivery-phone" value={formatPhone(delivery.phone)} autoComplete="tel" inputMode="tel"
+                          className="w-full rounded-xl border border-[#2b323c] bg-[#05070b] px-3 py-2.5 text-[13.5px] text-white placeholder:text-[#6e7681] focus:border-[#00a8f3] focus:outline-none"
+                          placeholder="(61) 99999-9999"
+                          onChange={(e) => updateDelivery('phone', e.target.value)} />
+                      </div>
+                      <div>
+                        <label htmlFor="delivery-document" className="mb-1 block text-[12px] font-medium text-[#94a3b8]">CPF</label>
+                        <input id="delivery-document" value={formatDocument(delivery.document)} inputMode="numeric"
+                          className="w-full rounded-xl border border-[#2b323c] bg-[#05070b] px-3 py-2.5 text-[13.5px] text-white placeholder:text-[#6e7681] focus:border-[#00a8f3] focus:outline-none"
+                          placeholder="000.000.000-00"
+                          onChange={(e) => updateDelivery('document', e.target.value)} />
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="delivery-cep" className="mb-1 block text-[12px] font-medium text-[#94a3b8]">CEP de entrega</label>
+                      <div className="flex gap-2">
+                        <input id="delivery-cep" value={formatCep(delivery.postalCode)} inputMode="numeric" autoComplete="postal-code"
+                          className="min-w-0 flex-1 rounded-xl border border-[#2b323c] bg-[#05070b] px-3 py-2.5 text-[13.5px] text-white placeholder:text-[#6e7681] focus:border-[#00a8f3] focus:outline-none"
+                          placeholder="00000-000"
+                          onChange={(e) => updateDelivery('postalCode', e.target.value)}
+                          onBlur={() => void fillAddressFromCep(onlyDigits(delivery.postalCode))} />
+                        <button
+                          type="button"
+                          onClick={() => void fetchShippingQuote()}
+                          disabled={quoteLoading || onlyDigits(delivery.postalCode).length !== 8}
+                          className="shrink-0 rounded-full border border-[#00a8f3]/60 bg-[#0071e3]/15 px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#0071e3]/30 disabled:opacity-60"
+                        >
+                          {quoteLoading ? 'Calculando...' : 'Calcular frete'}
+                        </button>
+                      </div>
+                      <p className="mt-1.5 text-[11.5px] text-[#86868b]">
+                        O endereço é preenchido automaticamente pelo CEP, quando disponível.
+                      </p>
+                    </div>
+                    {quoteError && (
+                      <p className="text-[12.5px] font-medium leading-relaxed text-red-400" role="status">
+                        {quoteError}
+                      </p>
+                    )}
+                    {shippingOptions.length > 0 && (
+                      <div className="space-y-2" role="radiogroup" aria-label="Opções de frete">
+                        {shippingOptions.map((option) => {
+                          const active = option.service_id === selectedServiceId;
+                          const range =
+                            option.delivery_range_min && option.delivery_range_max
+                              ? `${option.delivery_range_min} a ${option.delivery_range_max} dias úteis`
+                              : `${option.delivery_time} dias úteis`;
+                          return (
+                            <button
+                              key={option.service_id}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              onClick={() => setSelectedServiceId(option.service_id)}
+                              className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${active ? 'border-[#00a8f3] bg-[#0071e3]/15' : 'border-[#2b323c] bg-[#05070b] hover:border-white/30'}`}
+                            >
+                              <span>
+                                <span className="block text-[13.5px] font-semibold text-white">
+                                  {option.company_name} {option.service_name}
+                                </span>
+                                <span className="block text-[12px] text-[#94a3b8]">
+                                  Entrega em até {range}
+                                </span>
+                              </span>
+                              <span className="shrink-0 text-[14px] font-semibold text-white tabular-nums">
+                                {money(option.price_cents)}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <div>
+                      <label htmlFor="delivery-address" className="mb-1 block text-[12px] font-medium text-[#94a3b8]">Rua / Avenida</label>
+                      <input id="delivery-address" value={delivery.address} autoComplete="street-address"
+                        className="w-full rounded-xl border border-[#2b323c] bg-[#05070b] px-3 py-2.5 text-[13.5px] text-white placeholder:text-[#6e7681] focus:border-[#00a8f3] focus:outline-none"
+                        placeholder="Rua, avenida..." maxLength={160}
+                        onChange={(e) => updateDelivery('address', e.target.value)} />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label htmlFor="delivery-number" className="mb-1 block text-[12px] font-medium text-[#94a3b8]">Número</label>
+                        <input id="delivery-number" value={delivery.number}
+                          className="w-full rounded-xl border border-[#2b323c] bg-[#05070b] px-3 py-2.5 text-[13.5px] text-white placeholder:text-[#6e7681] focus:border-[#00a8f3] focus:outline-none"
+                          placeholder="123" maxLength={20}
+                          onChange={(e) => updateDelivery('number', e.target.value)} />
+                      </div>
+                      <div>
+                        <label htmlFor="delivery-complement" className="mb-1 block text-[12px] font-medium text-[#94a3b8]">Complemento</label>
+                        <input id="delivery-complement" value={delivery.complement}
+                          className="w-full rounded-xl border border-[#2b323c] bg-[#05070b] px-3 py-2.5 text-[13.5px] text-white placeholder:text-[#6e7681] focus:border-[#00a8f3] focus:outline-none"
+                          placeholder="Apto, sala..." maxLength={80}
+                          onChange={(e) => updateDelivery('complement', e.target.value)} />
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="delivery-district" className="mb-1 block text-[12px] font-medium text-[#94a3b8]">Bairro</label>
+                      <input id="delivery-district" value={delivery.district}
+                        className="w-full rounded-xl border border-[#2b323c] bg-[#05070b] px-3 py-2.5 text-[13.5px] text-white placeholder:text-[#6e7681] focus:border-[#00a8f3] focus:outline-none"
+                        placeholder="Bairro" maxLength={120}
+                        onChange={(e) => updateDelivery('district', e.target.value)} />
+                    </div>
+                    <div className="grid grid-cols-[1fr_84px] gap-2">
+                      <div>
+                        <label htmlFor="delivery-city" className="mb-1 block text-[12px] font-medium text-[#94a3b8]">Cidade</label>
+                        <input id="delivery-city" value={delivery.city}
+                          className="w-full rounded-xl border border-[#2b323c] bg-[#05070b] px-3 py-2.5 text-[13.5px] text-white placeholder:text-[#6e7681] focus:border-[#00a8f3] focus:outline-none"
+                          placeholder="Cidade" maxLength={120}
+                          onChange={(e) => updateDelivery('city', e.target.value)} />
+                      </div>
+                      <div>
+                        <label htmlFor="delivery-state" className="mb-1 block text-[12px] font-medium text-[#94a3b8]">UF</label>
+                        <input id="delivery-state" value={delivery.state.toUpperCase()} maxLength={2}
+                          className="w-full rounded-xl border border-[#2b323c] bg-[#05070b] px-3 py-2.5 text-[13.5px] uppercase text-white placeholder:text-[#6e7681] focus:border-[#00a8f3] focus:outline-none"
+                          placeholder="DF"
+                          onChange={(e) => updateDelivery('state', e.target.value.toUpperCase())} />
+                      </div>
+                    </div>
+                    <p className="text-[11.5px] leading-relaxed text-[#86868b]">
+                      O CPF é usado só para a etiqueta dos Correios. O frete é calculado pelos Correios e transportadoras parceiras do Melhor Envio.
+                    </p>
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -352,6 +799,34 @@ export function CartDrawer({
                 {pixTotal > 0 ? `Pix ${money(pixTotal - pixDiscount)} · Cartão ${money(cardTotal - cardDiscount)}` : 'Sob consulta'}
               </span>
             </div>
+            {deliveryMode === 'delivery' && selectedShipping && (
+              <>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-[13px] text-[#94a3b8]">
+                    Frete — {selectedShipping.company_name} {selectedShipping.service_name} (até {selectedShipping.delivery_time} dias úteis)
+                  </span>
+                  <span className="shrink-0 text-[14px] font-semibold text-white tabular-nums">
+                    {money(selectedShipping.price_cents)}
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-[13.5px] text-[#94a3b8]">
+                    Total com entrega
+                  </span>
+                  <span className="font-display text-[18px] font-semibold text-white tabular-nums">
+                    {`Pix ${money(pixTotal - pixDiscount + Math.round(freightCents * 85 / 100))} · Cartão ${money(cardTotal - cardDiscount + freightCents)}`}
+                  </span>
+                </div>
+                <p className="text-[11.5px] leading-relaxed text-[#86868b]">
+                  No Pix, o desconto de 15% vale para o pedido todo, incluindo o frete.
+                </p>
+              </>
+            )}
+            {deliveryMode === 'pickup' && (
+              <p className="text-[12.5px] text-[#94a3b8]">
+                Retirada na loja — sem frete.
+              </p>
+            )}
 
             <form onSubmit={(event) => { event.preventDefault(); void applyCoupon(); }}>
               <label htmlFor="welcome-coupon" className="block text-sm">Cupom de desconto</label>

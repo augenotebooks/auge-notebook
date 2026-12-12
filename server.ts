@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import nodemailer from 'nodemailer';
 import { INITIAL_STORE_PRODUCTS } from './server/seedCatalog.ts';
 import type {
   AdminActivityItem,
@@ -175,6 +176,51 @@ interface CheckoutOrderItem {
   priceCents: number;
 }
 
+interface CheckoutCustomer {
+  name: string;
+  email: string;
+  phone: string;
+  document?: string;
+  postal_code: string;
+  address: string;
+  number: string;
+  complement?: string;
+  district: string;
+  city: string;
+  state_abbr: string;
+}
+
+interface CheckoutShipping {
+  mode: 'delivery' | 'pickup';
+  service_id?: number;
+  service_name?: string;
+  company_name?: string;
+  price_cents?: number;
+  delivery_days?: number;
+  delivery_range_min?: number;
+  delivery_range_max?: number;
+}
+
+interface CheckoutShipment {
+  status: 'processing' | 'ready' | 'error' | 'no-address';
+  service_id?: number;
+  service_name?: string;
+  cart_ids?: string[];
+  purchase_id?: string;
+  me_order_ids?: string[];
+  tracking_code?: string;
+  label_url?: string;
+  print_url?: string;
+  error?: string;
+  updatedAt: string;
+}
+
+interface SaleEmailStatus {
+  sent: boolean;
+  error?: string;
+  sentAt?: string;
+}
+
 interface CheckoutOrder {
   order_nsu: string;
   items: CheckoutOrderItem[];
@@ -188,6 +234,10 @@ interface CheckoutOrder {
   installments?: number;
   createdAt: string;
   paidAt?: string;
+  customer?: CheckoutCustomer;
+  shipping?: CheckoutShipping;
+  shipment?: CheckoutShipment;
+  saleEmail?: SaleEmailStatus;
 }
 
 function readOrders(): CheckoutOrder[] {
@@ -295,18 +345,29 @@ async function confirmInfinitePayOrder(
   );
   if (!check || !check.paid) return { found: true, paid: false, order };
 
-  order.status = 'paid';
-  order.slug = slug;
-  order.transaction_nsu = transactionNsu;
-  order.capture_method = check.capture_method;
-  order.paid_amount_cents = check.paid_amount_cents;
-  order.installments = check.installments;
-  order.paidAt = new Date().toISOString();
-  writeOrders(orders);
+  // Releitura antes de gravar: o webhook e a tela de retorno podem confirmar
+  // o mesmo pedido ao mesmo tempo. Só a primeira confirmação baixa o estoque
+  // e dispara frete/e-mail — sem isso, a segunda confirmação repetiria a
+  // baixa de estoque e compraria a etiqueta duas vezes.
+  const freshOrders = readOrders();
+  const freshOrder = freshOrders.find((o) => o.order_nsu === orderNsu);
+  if (!freshOrder) return { found: false, paid: false };
+  if (freshOrder.status === 'paid') {
+    return { found: true, paid: true, order: freshOrder };
+  }
+
+  freshOrder.status = 'paid';
+  freshOrder.slug = slug;
+  freshOrder.transaction_nsu = transactionNsu;
+  freshOrder.capture_method = check.capture_method;
+  freshOrder.paid_amount_cents = check.paid_amount_cents;
+  freshOrder.installments = check.installments;
+  freshOrder.paidAt = new Date().toISOString();
+  writeOrders(freshOrders);
 
   const store = readStore();
   let changed = false;
-  for (const item of order.items) {
+  for (const item of freshOrder.items) {
     const product = store.products.find((p) => p.id === item.id);
     if (product && product.stockCount > 0) {
       product.stockCount = Math.max(0, product.stockCount - item.quantity);
@@ -318,11 +379,685 @@ async function confirmInfinitePayOrder(
       source: 'system',
       action: 'Pagamento online confirmado (InfinitePay)',
       productName: `Pedido ${orderNsu}`,
-      summary: `${formatBRL(order.amountCents / 100)} · ${order.items.length} item(ns) · estoque baixado.`,
+      summary: `${formatBRL(freshOrder.amountCents / 100)} · ${freshOrder.items.length} item(ns) · estoque baixado.`,
     });
     writeStore(store);
   }
-  return { found: true, paid: true, order };
+
+  // Efeitos pós-pagamento (etiqueta Melhor Envio + e-mail de venda). Têm
+  // timeout próprio e nunca quebram a confirmação do pagamento.
+  await processPaidOrderSideEffects(freshOrder.order_nsu);
+  return { found: true, paid: true, order: freshOrder };
+}
+
+
+// ── Frete Melhor Envio + e-mail de venda ────────────────────────────────────
+// Variáveis de ambiente (nunca fixar segredos no código):
+//   MELHOR_ENVIO_TOKEN      = token gerado no painel do Melhor Envio (Bearer)
+//   MELHOR_ENVIO_ORIGIN_CEP = CEP de origem (padrão: 72016-010, loja Taguatinga Sul)
+//   ZOHO_SMTP_USER          = e-mail remetente da caixa Zoho
+//   ZOHO_SMTP_PASS          = senha (ou senha de app) da caixa Zoho
+//   ZOHO_SMTP_HOST          = host SMTP (padrão: smtp.zoho.com)
+//   ZOHO_SMTP_PORT          = porta SMTP (padrão: 465)
+//   SALE_NOTIFICATION_EMAIL = destino do e-mail de venda (padrão: suporte@augenotebooks.com.br)
+// Sem MELHOR_ENVIO_TOKEN, a cotação responde 503 e a compra online continua
+// funcionando como retirada na loja. Sem ZOHO_SMTP_*, o e-mail é registrado
+// como não enviado — o pedido continua sendo confirmado normalmente.
+// Docs Melhor Envio: https://docs.melhorenvio.com.br/
+const MELHOR_ENVIO_BASE_URL = 'https://www.melhorenvio.com.br/api/v2';
+const MELHOR_ENVIO_ORIGIN_CEP = (
+  process.env.MELHOR_ENVIO_ORIGIN_CEP?.trim() || '72016-010'
+).replace(/\D/g, '');
+const SALE_NOTIFICATION_EMAIL =
+  process.env.SALE_NOTIFICATION_EMAIL?.trim() ||
+  'suporte@augenotebooks.com.br';
+
+// Peso e dimensões da caixa de envio por categoria — VALORES ASSUMIDOS.
+// O catálogo não tem peso/dimensões por produto; estes são as medidas da
+// caixa com proteção, por tipo de produto. Ajustar por produto quando a
+// loja tiver as medidas reais. Dimensões em cm, peso em kg.
+const SHIPPING_PACKAGE_BY_CATEGORY: Record<
+  string,
+  { width: number; height: number; length: number; weight: number }
+> = {
+  notebooks: { width: 40, height: 6, length: 30, weight: 2.5 },
+  macbook: { width: 40, height: 6, length: 30, weight: 2.5 },
+  seminovos: { width: 40, height: 6, length: 30, weight: 2.5 },
+  computadores: { width: 45, height: 35, length: 20, weight: 7 },
+  monitores: { width: 65, height: 45, length: 15, weight: 6 },
+  impressoras: { width: 50, height: 45, length: 30, weight: 10 },
+  'smart-tvs': { width: 90, height: 60, length: 15, weight: 8 },
+  acessorios: { width: 20, height: 15, length: 8, weight: 0.5 },
+  celulares: { width: 20, height: 15, length: 8, weight: 0.5 },
+  gamer: { width: 45, height: 35, length: 15, weight: 6 },
+};
+const SHIPPING_PACKAGE_DEFAULT = {
+  width: 40,
+  height: 30,
+  length: 10,
+  weight: 3,
+};
+
+function shippingPackageFor(product: StoreProduct): {
+  width: number;
+  height: number;
+  length: number;
+  weight: number;
+} {
+  for (const category of product.categories) {
+    const found = SHIPPING_PACKAGE_BY_CATEGORY[category];
+    if (found) return found;
+  }
+  return SHIPPING_PACKAGE_DEFAULT;
+}
+
+function getMelhorEnvioToken(): string | null {
+  return process.env.MELHOR_ENVIO_TOKEN?.trim() || null;
+}
+
+interface MelhorEnvioResponse {
+  ok: boolean;
+  status: number;
+  data: unknown;
+}
+
+async function melhorEnvioFetch(
+  path: string,
+  options: { method?: string; body?: unknown } = {}
+): Promise<MelhorEnvioResponse> {
+  const token = getMelhorEnvioToken();
+  if (!token) return { ok: false, status: 0, data: null };
+  try {
+    const res = await fetch(`${MELHOR_ENVIO_BASE_URL}${path}`, {
+      method: options.method ?? 'GET',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        'User-Agent': 'AUGE Notebooks (suporte@augenotebooks.com.br)',
+      },
+      body:
+        options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    });
+    const data: unknown = await res.json().catch(() => null);
+    return { ok: res.ok, status: res.status, data };
+  } catch {
+    return { ok: false, status: 0, data: null };
+  }
+}
+
+interface ShippingQuoteOption {
+  service_id: number;
+  service_name: string;
+  company_name: string;
+  price_cents: number;
+  delivery_time: number;
+  delivery_range_min?: number;
+  delivery_range_max?: number;
+}
+
+interface ShippingQuoteResult {
+  options: ShippingQuoteOption[];
+  // Cotação crua por serviço (para reaproveitar os pacotes/volumes na hora
+  // de inserir no carrinho do Melhor Envio).
+  byService: Record<number, Record<string, any>>;
+  error?: string;
+}
+
+function buildMelhorEnvioProducts(
+  cartItems: Array<{ product: StoreProduct; quantity: number }>
+): Array<Record<string, unknown>> {
+  return cartItems.map(({ product, quantity }) => {
+    const pkg = shippingPackageFor(product);
+    return {
+      id: product.id,
+      width: pkg.width,
+      height: pkg.height,
+      length: pkg.length,
+      weight: pkg.weight,
+      insurance_value: product.fullPrice,
+      quantity,
+    };
+  });
+}
+
+async function calculateMelhorEnvioQuotes(
+  postalCode: string,
+  cartItems: Array<{ product: StoreProduct; quantity: number }>
+): Promise<ShippingQuoteResult> {
+  const insuranceValue = cartItems.reduce(
+    (sum, item) => sum + item.product.fullPrice * item.quantity,
+    0
+  );
+  const res = await melhorEnvioFetch('/me/shipment/calculate', {
+    method: 'POST',
+    body: {
+      from: { postal_code: MELHOR_ENVIO_ORIGIN_CEP },
+      to: { postal_code: postalCode },
+      products: buildMelhorEnvioProducts(cartItems),
+      options: {
+        insurance_value: insuranceValue,
+        receipt: false,
+        own_hand: false,
+      },
+    },
+  });
+  if (!res.ok || !Array.isArray(res.data)) {
+    return {
+      options: [],
+      byService: {},
+      error: 'Melhor Envio indisponível',
+    };
+  }
+  const options: ShippingQuoteOption[] = [];
+  const byService: Record<number, Record<string, any>> = {};
+  for (const quote of res.data as Array<Record<string, any>>) {
+    if (!quote || quote.error) continue;
+    const serviceId = Number(quote.id);
+    const price = Number(quote.custom_price ?? quote.price);
+    if (!serviceId || !(price > 0)) continue;
+    byService[serviceId] = quote;
+    options.push({
+      service_id: serviceId,
+      service_name: String(quote.name ?? ''),
+      company_name: String(quote.company?.name ?? ''),
+      price_cents: Math.round(price * 100),
+      delivery_time: Number(
+        quote.custom_delivery_time ?? quote.delivery_time ?? 0
+      ),
+      delivery_range_min: Number(
+        quote.custom_delivery_range?.min ?? quote.delivery_range?.min ?? 0
+      ),
+      delivery_range_max: Number(
+        quote.custom_delivery_range?.max ?? quote.delivery_range?.max ?? 0
+      ),
+    });
+  }
+  return { options, byService };
+}
+
+// Dados do remetente vindos da própria conta do Melhor Envio (GET /me):
+// nome, e-mail, telefone, documento e endereço cadastrados no painel.
+// Nada disso fica fixo no código — o CPF/CNPJ do titular vem da conta.
+// Cache curto em memória para não chamar /me a cada etiqueta.
+let cachedMelhorEnvioSender: {
+  at: number;
+  from: Record<string, unknown>;
+} | null = null;
+
+async function getMelhorEnvioSender(): Promise<Record<
+  string,
+  unknown
+> | null> {
+  if (
+    cachedMelhorEnvioSender &&
+    Date.now() - cachedMelhorEnvioSender.at < 10 * 60 * 1000
+  ) {
+    return cachedMelhorEnvioSender.from;
+  }
+  const res = await melhorEnvioFetch('/me');
+  if (!res.ok || typeof res.data !== 'object' || !res.data) return null;
+  const me = res.data as Record<string, any>;
+  const address = (me.address ?? {}) as Record<string, any>;
+  const city = (address.city ?? {}) as Record<string, any>;
+  const state = (city.state ?? {}) as Record<string, any>;
+  const name = String(me.name ?? '').trim();
+  const email = String(me.email ?? '').trim();
+  const phone = String(
+    me.phone?.phone ?? me.phone ?? ''
+  ).replace(/\D/g, '');
+  const document = String(me.document ?? '').replace(/\D/g, '');
+  const companyDocument = String(me.company?.document ?? '').replace(
+    /\D/g,
+    ''
+  );
+  if (!name || !address.postal_code) return null;
+  const from: Record<string, unknown> = {
+    name,
+    email,
+    phone,
+    address: String(address.address ?? ''),
+    complement: String(address.complement ?? ''),
+    number: String(address.number ?? ''),
+    district: String(address.district ?? ''),
+    city: String(city.city ?? ''),
+    state_abbr: String(state.state_abbr ?? ''),
+    postal_code: String(address.postal_code ?? '').replace(/\D/g, ''),
+    // Envio não comercial (declaração de conteúdo): sem nota fiscal e
+    // sem inscrição estadual. Se a loja passar a emitir NF-e por pedido,
+    // enviar options.invoice.key e from.state_register com a IE.
+    state_register: 'ISENTO',
+  };
+  if (companyDocument) from.company_document = companyDocument;
+  else if (document) from.document = document;
+  cachedMelhorEnvioSender = { at: Date.now(), from };
+  return from;
+}
+
+function melhorEnvioErrorMessage(res: MelhorEnvioResponse): string {
+  const data = res.data as Record<string, any> | null;
+  const message =
+    typeof data?.message === 'string'
+      ? data.message
+      : Array.isArray(data?.errors)
+        ? data.errors.map((e: any) => String(e?.message ?? e)).join('; ')
+        : '';
+  return message || `Melhor Envio respondeu HTTP ${res.status || 'sem resposta'}`;
+}
+
+// Gera a etiqueta do pedido pago no Melhor Envio, retomando do último passo
+// concluído quando já existe um envio parcial salvo (nunca compra duas
+// vezes o mesmo frete): carrinho → compra (checkout) → gerar → imprimir.
+// Retorna o estado final para gravar no pedido. Nunca lança exceção.
+async function runMelhorEnvioShipment(
+  order: CheckoutOrder
+): Promise<CheckoutShipment> {
+  const now = new Date().toISOString();
+  const fail = (error: string): CheckoutShipment => ({
+    status: 'error',
+    service_id: order.shipping?.service_id,
+    service_name: order.shipping?.service_name,
+    cart_ids: order.shipment?.cart_ids,
+    purchase_id: order.shipment?.purchase_id,
+    me_order_ids: order.shipment?.me_order_ids,
+    error,
+    updatedAt: now,
+  });
+  if (!getMelhorEnvioToken()) {
+    return fail('Token do Melhor Envio não configurado no servidor.');
+  }
+  if (
+    !order.customer ||
+    order.shipping?.mode !== 'delivery' ||
+    !order.shipping.service_id
+  ) {
+    return {
+      status: 'no-address',
+      error:
+        'Pedido sem endereço de entrega (retirada na loja ou compra direta). Combine a entrega com o cliente.',
+      updatedAt: now,
+    };
+  }
+
+  const customer = order.customer;
+  const store = readStore();
+  const cartItems = order.items
+    .map((item) => {
+      const product = store.products.find((p) => p.id === item.id);
+      return product ? { product, quantity: item.quantity } : null;
+    })
+    .filter(
+      (entry): entry is { product: StoreProduct; quantity: number } =>
+        entry !== null
+    );
+  if (cartItems.length === 0) return fail('Produtos do pedido não encontrados.');
+
+  const insuranceValue = order.items.reduce(
+    (sum, item) => sum + item.priceCents * item.quantity,
+    0
+  ) / 100;
+
+  let cartIds = [...(order.shipment?.cart_ids ?? [])];
+  let meOrderIds = [...(order.shipment?.me_order_ids ?? [])];
+  let purchaseId = order.shipment?.purchase_id;
+  let trackingCode = order.shipment?.tracking_code;
+
+  try {
+    // Passo 1 — carrinho (um item por pacote da cotação; Correios aceita
+    // só 1 volume por chamada). Reaproveita os ids se já existirem.
+    if (cartIds.length === 0) {
+      const sender = await getMelhorEnvioSender();
+      if (!sender) {
+        return fail(
+          'Não foi possível obter os dados do remetente no Melhor Envio.'
+        );
+      }
+      const { byService } = await calculateMelhorEnvioQuotes(
+        customer.postal_code,
+        cartItems
+      );
+      const quote = byService[order.shipping.service_id];
+      const packages: Array<Record<string, any>> =
+        Array.isArray(quote?.packages) && quote.packages.length > 0
+          ? quote.packages
+          : [
+              {
+                weight: cartItems.reduce(
+                  (sum, item) =>
+                    sum +
+                    shippingPackageFor(item.product).weight * item.quantity,
+                  0
+                ),
+                dimensions: shippingPackageFor(cartItems[0].product),
+              },
+            ];
+      const to: Record<string, unknown> = {
+        name: customer.name,
+        email: customer.email,
+        phone: customer.phone.replace(/\D/g, ''),
+        address: customer.address,
+        complement: customer.complement ?? '',
+        number: customer.number,
+        district: customer.district,
+        city: customer.city,
+        state_abbr: customer.state_abbr,
+        country_id: 'BR',
+        postal_code: customer.postal_code,
+        state_register: 'ISENTO',
+      };
+      if (customer.document) to.document = customer.document;
+      const products = order.items.map((item) => ({
+        name: item.name,
+        quantity: String(item.quantity),
+        unitary_value: (item.priceCents / 100).toFixed(2),
+      }));
+      for (const pkg of packages) {
+        const dimensions = (pkg.dimensions ?? pkg) as Record<string, any>;
+        const volume = {
+          height: Number(dimensions.height ?? 0),
+          width: Number(dimensions.width ?? 0),
+          length: Number(dimensions.length ?? 0),
+          weight: Number(pkg.weight ?? 0),
+        };
+        const cartRes = await melhorEnvioFetch('/me/cart', {
+          method: 'POST',
+          body: {
+            service: order.shipping.service_id,
+            from: sender,
+            to,
+            products,
+            volumes: [volume],
+            options: {
+              insurance_value: insuranceValue,
+              receipt: false,
+              own_hand: false,
+              reverse: false,
+              non_commercial: true,
+              platform: 'AUGE Notebooks',
+              tags: [{ tag: order.order_nsu, url: null }],
+            },
+          },
+        });
+        const cartId =
+          cartRes.ok &&
+          typeof cartRes.data === 'object' &&
+          cartRes.data &&
+          typeof (cartRes.data as Record<string, any>).id !== 'undefined'
+            ? String((cartRes.data as Record<string, any>).id)
+            : '';
+        if (!cartId) {
+          return fail(
+            `Melhor Envio recusou o envio no carrinho: ${melhorEnvioErrorMessage(cartRes)}`
+          );
+        }
+        cartIds.push(cartId);
+      }
+    }
+
+    // Passo 2 — compra do frete (desconta do saldo da conta Melhor Envio).
+    if (meOrderIds.length === 0) {
+      let checkoutRes = await melhorEnvioFetch('/me/shipment/checkout', {
+        method: 'POST',
+        body: { orders: cartIds },
+      });
+      let purchase = (checkoutRes.data as Record<string, any> | null)
+        ?.purchase as Record<string, any> | undefined;
+      let bought: Array<Record<string, any>> = Array.isArray(
+        purchase?.orders
+      )
+        ? purchase.orders
+        : [];
+      if (!checkoutRes.ok || bought.length === 0) {
+        return fail(
+          `Melhor Envio recusou a compra do frete (verifique o saldo da conta): ${melhorEnvioErrorMessage(checkoutRes)}`
+        );
+      }
+      meOrderIds = bought.map((entry) => String(entry.id));
+      purchaseId = purchase?.id ? String(purchase.id) : undefined;
+      trackingCode =
+        bought
+          .map((entry) => entry.tracking)
+          .find(
+            (value): value is string =>
+              typeof value === 'string' && value.length > 0
+          ) ?? trackingCode;
+    }
+
+    // Passo 3 — gerar a etiqueta.
+    const generateRes = await melhorEnvioFetch('/me/shipment/generate', {
+      method: 'POST',
+      body: { orders: meOrderIds },
+    });
+    if (!generateRes.ok) {
+      return fail(
+        `Melhor Envio não gerou a etiqueta: ${melhorEnvioErrorMessage(generateRes)}`
+      );
+    }
+
+    // Passo 4 — imprimir (devolve a URL do PDF da etiqueta).
+    let printUrl: string | undefined;
+    const printRes = await melhorEnvioFetch('/me/shipment/print', {
+      method: 'POST',
+      body: { orders: meOrderIds, mode: 'private' },
+    });
+    if (
+      printRes.ok &&
+      typeof printRes.data === 'object' &&
+      printRes.data &&
+      typeof (printRes.data as Record<string, any>).url === 'string'
+    ) {
+      printUrl = (printRes.data as Record<string, any>).url;
+    }
+
+    // Rastreio (caso não tenha vindo no checkout).
+    if (!trackingCode) {
+      const trackingRes = await melhorEnvioFetch(
+        `/me/shipment/tracking?order_id=${encodeURIComponent(meOrderIds[0])}`
+      );
+      const trackingData = trackingRes.data as Record<string, any> | null;
+      const code =
+        trackingData?.tracking ??
+        trackingData?.code ??
+        (Array.isArray(trackingData?.events) ? undefined : undefined);
+      if (typeof code === 'string' && code.length > 0) trackingCode = code;
+    }
+
+    return {
+      status: 'ready',
+      service_id: order.shipping.service_id,
+      service_name: order.shipping.service_name,
+      cart_ids: cartIds,
+      purchase_id: purchaseId,
+      me_order_ids: meOrderIds,
+      tracking_code: trackingCode,
+      label_url: printUrl,
+      print_url: printUrl,
+      updatedAt: now,
+    };
+  } catch (error) {
+    return fail(
+      error instanceof Error ? error.message : 'Falha ao gerar a etiqueta.'
+    );
+  }
+}
+
+// ── E-mail de venda (Zoho SMTP) ─────────────────────────────────────────────
+let saleMailer: ReturnType<typeof nodemailer.createTransport> | null = null;
+let saleMailerTried = false;
+
+function getSaleMailer(): ReturnType<
+  typeof nodemailer.createTransport
+> | null {
+  if (saleMailerTried) return saleMailer;
+  saleMailerTried = true;
+  const user = process.env.ZOHO_SMTP_USER?.trim() || '';
+  const pass = process.env.ZOHO_SMTP_PASS?.trim() || '';
+  if (!user || !pass) return null;
+  saleMailer = nodemailer.createTransport({
+    host: process.env.ZOHO_SMTP_HOST?.trim() || 'smtp.zoho.com',
+    port: Number(process.env.ZOHO_SMTP_PORT?.trim() || 465),
+    secure: true,
+    auth: { user, pass },
+  });
+  return saleMailer;
+}
+
+function formatCustomerAddress(customer: CheckoutCustomer): string {
+  const parts = [
+    `${customer.address}, ${customer.number}`,
+    customer.complement ? customer.complement : '',
+    `${customer.district} — ${customer.city}/${customer.state_abbr}`,
+    `CEP ${customer.postal_code.replace(/(\d{5})(\d{3})/, '$1-$2')}`,
+  ].filter(Boolean);
+  return parts.join(' · ');
+}
+
+async function sendSaleEmail(order: CheckoutOrder): Promise<SaleEmailStatus> {
+  const now = new Date().toISOString();
+  const mailer = getSaleMailer();
+  if (!mailer) {
+    return {
+      sent: false,
+      error: 'SMTP do Zoho não configurado no servidor.',
+      sentAt: now,
+    };
+  }
+  const productsTotalCents = order.items.reduce(
+    (sum, item) => sum + item.priceCents * item.quantity,
+    0
+  );
+  const freightCents =
+    order.shipping?.mode === 'delivery' ? order.shipping.price_cents ?? 0 : 0;
+  const paidTotalCents = order.paid_amount_cents ?? order.amountCents;
+  const lines = order.items.map(
+    (item) =>
+      `• ${item.name} — ${item.quantity}x ${formatBRL(item.priceCents / 100)} = ${formatBRL((item.priceCents * item.quantity) / 100)}`
+  );
+  if (order.shipping?.mode === 'delivery') {
+    lines.push(
+      `• Frete — ${order.shipping.company_name ?? ''} ${order.shipping.service_name ?? ''} — ${formatBRL(freightCents / 100)}`
+    );
+  } else {
+    lines.push('• Entrega: retirada na loja');
+  }
+  const paymentLabel =
+    order.capture_method === 'pix'
+      ? 'Pix'
+      : order.installments && order.installments > 1
+        ? `Cartão em ${order.installments}x`
+        : 'Cartão';
+  const bodyLines = [
+    `Venda online confirmada — Pedido ${order.order_nsu}`,
+    '',
+    `Data: ${new Date(order.paidAt ?? order.createdAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`,
+    `Pagamento: ${paymentLabel} — ${formatBRL(paidTotalCents / 100)}`,
+    '',
+    'Itens:',
+    ...lines,
+    '',
+    `Produtos: ${formatBRL(productsTotalCents / 100)}`,
+    `Frete: ${formatBRL(freightCents / 100)}`,
+    `Total do pedido: ${formatBRL(order.amountCents / 100)}`,
+    '',
+  ];
+  if (order.customer) {
+    bodyLines.push(
+      'Cliente:',
+      `• ${order.customer.name} — ${order.customer.email} — ${order.customer.phone}`,
+      order.customer.document ? `• CPF: ${order.customer.document}` : '',
+      order.shipping?.mode === 'delivery'
+        ? `• Entrega: ${formatCustomerAddress(order.customer)}`
+        : '• Entrega: retirada na loja',
+      ''
+    );
+  }
+  if (order.shipment?.tracking_code) {
+    bodyLines.push(`Rastreio: ${order.shipment.tracking_code}`);
+  }
+  if (order.shipment?.label_url) {
+    bodyLines.push(`Etiqueta: ${order.shipment.label_url}`);
+  }
+  if (order.shipment?.status === 'error') {
+    bodyLines.push(
+      `Etiqueta PENDENTE: ${order.shipment.error ?? 'falha na geração'} — gere pelo painel admin.`
+    );
+  }
+  const text = bodyLines.filter((line) => line !== '').join('\n');
+  try {
+    await mailer.sendMail({
+      from: process.env.ZOHO_SMTP_USER?.trim(),
+      to: SALE_NOTIFICATION_EMAIL,
+      subject: `Venda online ${order.order_nsu} — ${formatBRL(paidTotalCents / 100)} — AUGE Notebooks`,
+      text,
+    });
+    return { sent: true, sentAt: now };
+  } catch (error) {
+    return {
+      sent: false,
+      error: error instanceof Error ? error.message : 'Falha ao enviar e-mail.',
+      sentAt: now,
+    };
+  }
+}
+
+// Efeitos pós-pagamento: etiqueta Melhor Envio + e-mail de venda. Roda só
+// na transição created → paid (confirmInfinitePayOrder já garante isso) e
+// também pelo botão "tentar novamente" do painel admin. Nunca lança exceção
+// nem quebra a confirmação do pagamento; cada falha fica registrada no
+// pedido para retentativa manual. O timeout de 25 s só libera a resposta
+// da confirmação — o trabalho continua em segundo plano.
+async function processPaidOrderSideEffects(orderNsu: string): Promise<void> {
+  try {
+    await Promise.race([
+      runPaidOrderSideEffects(orderNsu),
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, 25000);
+      }),
+    ]);
+  } catch {
+    // Efeitos pós-pagamento nunca quebram a confirmação.
+  }
+}
+
+async function runPaidOrderSideEffects(orderNsu: string): Promise<void> {
+  const orders = readOrders();
+  const order = orders.find((o) => o.order_nsu === orderNsu);
+  if (!order || order.status !== 'paid') return;
+  if (
+    order.shipment &&
+    (order.shipment.status === 'ready' ||
+      order.shipment.status === 'processing')
+  ) {
+    return;
+  }
+  order.shipment = {
+    status: 'processing',
+    service_id: order.shipping?.service_id,
+    service_name: order.shipping?.service_name,
+    updatedAt: new Date().toISOString(),
+  };
+  writeOrders(orders);
+  const shipment = await runMelhorEnvioShipment(order);
+  const fresh = readOrders();
+  const target = fresh.find((o) => o.order_nsu === orderNsu);
+  if (target) {
+    target.shipment = shipment;
+    writeOrders(fresh);
+  }
+  const ordersAfterShipment = readOrders();
+  const targetForEmail = ordersAfterShipment.find(
+    (o) => o.order_nsu === orderNsu
+  );
+  if (!targetForEmail || targetForEmail.saleEmail?.sent) return;
+  targetForEmail.saleEmail = { sent: false };
+  writeOrders(ordersAfterShipment);
+  const emailStatus = await sendSaleEmail(targetForEmail);
+  const freshEmail = readOrders();
+  const targetEmail = freshEmail.find((o) => o.order_nsu === orderNsu);
+  if (targetEmail) {
+    targetEmail.saleEmail = emailStatus;
+    writeOrders(freshEmail);
+  }
 }
 
 function normalizeEmail(raw: unknown): string {
@@ -778,6 +1513,120 @@ async function startServer(): Promise<void> {
     ) });
   });
 
+
+function parseCheckoutCustomer(raw: unknown): {
+  customer?: CheckoutCustomer;
+  error?: string;
+} {
+  if (typeof raw !== 'object' || !raw) {
+    return { error: 'Informe os dados de entrega.' };
+  }
+  const record = raw as Record<string, unknown>;
+  const text = (value: unknown): string =>
+    typeof value === 'string' ? value.trim() : '';
+  const name = text(record.name);
+  const email = normalizeEmail(record.email);
+  const phone = text(record.phone).replace(/\D/g, '');
+  const document = text(record.document).replace(/\D/g, '');
+  const postal_code = text(record.postal_code).replace(/\D/g, '');
+  const address = text(record.address);
+  const number = text(record.number);
+  const complement = text(record.complement);
+  const district = text(record.district);
+  const city = text(record.city);
+  const state_abbr = text(record.state_abbr).toUpperCase();
+  if (name.length < 3) return { error: 'Informe seu nome completo.' };
+  if (!isValidEmail(email)) return { error: 'Informe um e-mail válido.' };
+  if (phone.length < 10 || phone.length > 11) {
+    return { error: 'Informe um telefone com DDD.' };
+  }
+  if (document && document.length !== 11) {
+    return { error: 'CPF inválido.' };
+  }
+  if (postal_code.length !== 8) {
+    return { error: 'Informe um CEP válido com 8 dígitos.' };
+  }
+  if (address.length < 3) return { error: 'Informe a rua/avenida de entrega.' };
+  if (!number) return { error: 'Informe o número do endereço.' };
+  if (district.length < 2) return { error: 'Informe o bairro.' };
+  if (city.length < 2) return { error: 'Informe a cidade.' };
+  if (!/^[A-Z]{2}$/.test(state_abbr)) {
+    return { error: 'Informe a UF com 2 letras.' };
+  }
+  return {
+    customer: {
+      name,
+      email,
+      phone,
+      document: document || undefined,
+      postal_code,
+      address,
+      number,
+      complement: complement || undefined,
+      district,
+      city,
+      state_abbr,
+    },
+  };
+}
+
+  // ── Cotação de frete (Melhor Envio) ───────────────────────────────────────
+  // POST /api/checkout/shipping-quote { postal_code, items: [{id, quantity}] }
+  // Sem MELHOR_ENVIO_TOKEN responde 503 com mensagem clara — a compra online
+  // continua funcionando como retirada na loja.
+  app.post('/api/checkout/shipping-quote', async (req, res) => {
+    if (!getMelhorEnvioToken()) {
+      res.status(503).json({
+        error:
+          'Frete indisponível no momento. Você pode concluir a compra com retirada na loja.',
+      });
+      return;
+    }
+    const postalCode = String(req.body?.postal_code ?? '').replace(/\D/g, '');
+    if (postalCode.length !== 8) {
+      res.status(400).json({ error: 'Informe um CEP válido com 8 dígitos.' });
+      return;
+    }
+    const rawItems = (req.body as { items?: unknown } | undefined)?.items;
+    if (!Array.isArray(rawItems) || rawItems.length === 0) {
+      res.status(400).json({ error: 'Informe ao menos um item.' });
+      return;
+    }
+    const store = readStore();
+    const cartItems: Array<{ product: StoreProduct; quantity: number }> = [];
+    for (const raw of rawItems) {
+      const item = raw as { id?: unknown; quantity?: unknown };
+      const id = typeof item.id === 'string' ? item.id.trim() : '';
+      const quantity =
+        typeof item.quantity === 'number' && Number.isInteger(item.quantity)
+          ? item.quantity
+          : 0;
+      const product = store.products.find((entry) => entry.id === id);
+      if (!product) {
+        res.status(400).json({ error: `Produto não encontrado: ${id || '?'}.` });
+        return;
+      }
+      if (quantity < 1 || quantity > product.stockCount) {
+        res.status(400).json({
+          error: `Quantidade indisponível para ${product.name} (estoque: ${product.stockCount}).`,
+        });
+        return;
+      }
+      cartItems.push({ product, quantity });
+    }
+    const result = await calculateMelhorEnvioQuotes(postalCode, cartItems);
+    if (result.error) {
+      res.status(502).json({
+        error: 'Não foi possível calcular o frete agora. Tente novamente.',
+      });
+      return;
+    }
+    res.json({
+      origin_postal_code: MELHOR_ENVIO_ORIGIN_CEP,
+      options: result.options,
+    });
+  });
+
   // ── InfinitePay Checkout Integrado (pagamento online) ────────────────────
   app.post('/api/checkout/create', async (req, res) => {
     const config = getInfinitePayConfig();
@@ -832,6 +1681,98 @@ async function startServer(): Promise<void> {
         name: product.name,
         quantity,
         priceCents,
+      });
+    }
+
+    // Frete (opcional): quando o cliente escolheu entrega no carrinho, o
+    // frete vem como item avulso no link da InfinitePay e fica salvo no
+    // pedido. O valor é validado com uma nova cotação no servidor — o
+    // cliente não define o preço do frete. Sem frete, a compra é retirada
+    // na loja (comportamento atual, mantido para a compra direta).
+    let customer: CheckoutCustomer | undefined;
+    let shipping: CheckoutShipping = { mode: 'pickup' };
+    const rawShipping = (req.body as { shipping?: unknown } | undefined)
+      ?.shipping;
+    if (
+      rawShipping &&
+      typeof rawShipping === 'object' &&
+      (rawShipping as Record<string, unknown>).mode === 'delivery'
+    ) {
+      const parsed = parseCheckoutCustomer(
+        (req.body as { customer?: unknown } | undefined)?.customer
+      );
+      if (parsed.error || !parsed.customer) {
+        res.status(400).json({ error: parsed.error });
+        return;
+      }
+      customer = parsed.customer;
+      const serviceId = Number(
+        (rawShipping as Record<string, unknown>).service_id
+      );
+      const quotedPriceCents = Number(
+        (rawShipping as Record<string, unknown>).price_cents
+      );
+      if (!serviceId || !(quotedPriceCents > 0)) {
+        res.status(400).json({ error: 'Escolha uma opção de frete.' });
+        return;
+      }
+      if (!getMelhorEnvioToken()) {
+        res.status(503).json({
+          error:
+            'Frete indisponível no momento. Conclua a compra com retirada na loja.',
+        });
+        return;
+      }
+      const cartItemsForQuote = orderItems
+        .map((item) => {
+          const product = store.products.find((entry) => entry.id === item.id);
+          return product ? { product, quantity: item.quantity } : null;
+        })
+        .filter(
+          (entry): entry is { product: StoreProduct; quantity: number } =>
+            entry !== null
+        );
+      const quotes = await calculateMelhorEnvioQuotes(
+        customer.postal_code,
+        cartItemsForQuote
+      );
+      if (quotes.error) {
+        res.status(502).json({
+          error:
+            'Não foi possível validar o frete agora. Tente novamente ou escolha retirada na loja.',
+        });
+        return;
+      }
+      const chosen = quotes.options.find(
+        (option) => option.service_id === serviceId
+      );
+      if (!chosen) {
+        res.status(400).json({
+          error:
+            'A opção de frete escolhida não está mais disponível. Calcule o frete novamente.',
+        });
+        return;
+      }
+      if (chosen.price_cents !== quotedPriceCents) {
+        res.status(400).json({
+          error: 'O valor do frete mudou. Calcule o frete novamente.',
+        });
+        return;
+      }
+      shipping = {
+        mode: 'delivery',
+        service_id: chosen.service_id,
+        service_name: chosen.service_name,
+        company_name: chosen.company_name,
+        price_cents: chosen.price_cents,
+        delivery_days: chosen.delivery_time,
+        delivery_range_min: chosen.delivery_range_min,
+        delivery_range_max: chosen.delivery_range_max,
+      };
+      linkItems.push({
+        description: `Frete — ${chosen.company_name} ${chosen.service_name}`,
+        price: chosen.price_cents,
+        quantity: 1,
       });
     }
 
@@ -893,6 +1834,8 @@ async function startServer(): Promise<void> {
       status: 'created',
       checkout_url: checkoutUrl,
       createdAt: new Date().toISOString(),
+      customer,
+      shipping,
     });
     writeOrders(orders);
 
@@ -1309,6 +2252,82 @@ async function startServer(): Promise<void> {
       },
     });
   });
+
+  // ── Pedidos online (InfinitePay + Melhor Envio) ────────────────────────────
+  // Lista os pedidos com cliente, frete, etiqueta e status do e-mail, para
+  // o painel admin. Retentativas manuais de etiqueta e de e-mail.
+  app.get('/api/admin/orders', requireAdminAuth, (_req, res) => {
+    const orders = readOrders()
+      .slice()
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    res.json({ orders });
+  });
+
+  app.post(
+    '/api/admin/orders/:orderNsu/retry-shipment',
+    requireAdminAuth,
+    async (req, res) => {
+      const orderNsu = String(req.params.orderNsu ?? '');
+      const orders = readOrders();
+      const order = orders.find((o) => o.order_nsu === orderNsu);
+      if (!order) {
+        res.status(404).json({ error: 'Pedido não encontrado.' });
+        return;
+      }
+      if (order.status !== 'paid') {
+        res.status(400).json({ error: 'Pedido ainda não pago.' });
+        return;
+      }
+      if (order.shipment?.status === 'ready') {
+        res.json({ order });
+        return;
+      }
+      if (order.shipment?.status === 'processing') {
+        res
+          .status(409)
+          .json({ error: 'Geração de etiqueta já em andamento.' });
+        return;
+      }
+      order.shipment = undefined;
+      if (!order.saleEmail?.sent) order.saleEmail = undefined;
+      writeOrders(orders);
+      await processPaidOrderSideEffects(orderNsu);
+      const updated = readOrders().find((o) => o.order_nsu === orderNsu);
+      res.json({ order: updated ?? order });
+    }
+  );
+
+  app.post(
+    '/api/admin/orders/:orderNsu/resend-email',
+    requireAdminAuth,
+    async (req, res) => {
+      const orderNsu = String(req.params.orderNsu ?? '');
+      const orders = readOrders();
+      const order = orders.find((o) => o.order_nsu === orderNsu);
+      if (!order) {
+        res.status(404).json({ error: 'Pedido não encontrado.' });
+        return;
+      }
+      if (order.status !== 'paid') {
+        res.status(400).json({ error: 'Pedido ainda não pago.' });
+        return;
+      }
+      if (order.saleEmail?.sent) {
+        res.json({ order });
+        return;
+      }
+      order.saleEmail = { sent: false };
+      writeOrders(orders);
+      const status = await sendSaleEmail(order);
+      const fresh = readOrders();
+      const target = fresh.find((o) => o.order_nsu === orderNsu);
+      if (target) {
+        target.saleEmail = status;
+        writeOrders(fresh);
+      }
+      res.json({ order: target ?? order });
+    }
+  );
 
   app.post('/api/admin/webhook-token/rotate', requireAdminAuth, (_req, res) => {
     const store = readStore();
