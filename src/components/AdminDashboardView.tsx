@@ -1,3 +1,4 @@
+import { WelcomeCouponAdmin } from './WelcomeCouponAdmin';
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -984,6 +985,7 @@ export function AdminDashboardView({
         {/* Tab Viewports */}
         <div className="flex-1 p-5 sm:p-8 space-y-8 max-w-[1280px] w-full">
           {/* 1. OVERVIEW */}
+          {activeTab === 'overview' && adminToken && <WelcomeCouponAdmin token={adminToken} />}
           {activeTab === 'overview' && (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">

@@ -1,3 +1,4 @@
+import { PaymentPrice } from './PaymentPrice';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
@@ -40,7 +41,7 @@ interface ProductPresentationViewProps {
 }
 
 export function ProductPresentationView({
-  activeProduct,
+  activeProduct: listing,
   allProducts,
   currentUser,
   onNavigatePath,
@@ -60,23 +61,24 @@ export function ProductPresentationView({
     setQuantity(1);
     setCopiedLink(false);
     setCheckoutError(null);
-  }, [activeProduct.id]);
+  }, [listing.id]);
+
+  const variant = listing.variants?.[selectedSwatchIdx] ?? listing.variants?.[0];
+  const swatches = listing.variants ?? listing.swatches;
+  const activeProduct = variant ? { ...listing, ...variant, listingId: listing.id } : listing;
 
   const activeSwatch =
-    activeProduct.swatches[selectedSwatchIdx] ?? activeProduct.swatches[0];
+    swatches[selectedSwatchIdx] ?? swatches[0];
 
-  const productUrl = buildProductShareUrl(activeProduct.id);
+  const productUrl = buildProductShareUrl(listing.id);
   const directWhatsAppHref = buildDirectProductWhatsAppLink(
     activeProduct,
     quantity,
     currentUser
   );
 
-  const installment12x =
-    activeProduct.fullPrice > 0 ? (activeProduct.fullPrice * 1.119) / 12 : 0;
-
   const relatedProducts = useMemo(() => {
-    const others = allProducts.filter((p) => p.id !== activeProduct.id);
+    const others = allProducts.filter((p) => p.id !== listing.id);
     const sameCategory = others.filter((p) =>
       p.categories.some((c) => activeProduct.categories.includes(c))
     );
@@ -244,7 +246,7 @@ export function ProductPresentationView({
                 />
               </div>
 
-              {activeProduct.swatches.length > 0 && (
+              {swatches.length > 0 && (
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] bg-[#050912]/90 px-5 py-3.5">
                   <div className="flex items-center gap-2.5">
                     <span className="text-[12px] text-[#94a3b8]">
@@ -255,20 +257,18 @@ export function ProductPresentationView({
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
-                    {activeProduct.swatches.map((swatch, idx) => {
+                    {swatches.map((swatch, idx) => {
                       const active = idx === selectedSwatchIdx;
                       return (
                         <button
                           key={swatch.id}
                           type="button"
                           onClick={() => {
-                            if (
-                              swatch.productId &&
-                              swatch.productId !== activeProduct.id
-                            ) {
+                            if ('productId' in swatch && swatch.productId && swatch.productId !== listing.id) {
                               onSelectProduct(swatch.productId);
                             } else {
                               setSelectedSwatchIdx(idx);
+                              setQuantity(1);
                             }
                           }}
                           aria-label={`Selecionar cor ${swatch.label}`}
@@ -305,20 +305,7 @@ export function ProductPresentationView({
             </div>
 
             <div className="border-y border-white/[0.08] py-5 space-y-1.5 tabular-nums">
-              <p className="font-display text-[28px] sm:text-[32px] font-semibold tracking-[-0.02em] text-white">
-                {activeProduct.priceLabel}
-              </p>
-              {activeProduct.secondaryPriceLabel && (
-                <p className="text-[14.5px] font-medium text-[#7dd3fc]">
-                  {activeProduct.secondaryPriceLabel}
-                </p>
-              )}
-              {installment12x > 0 && (
-                <p className="text-[13px] text-[#94a3b8]">
-                  Estimativa parcelada em até 12x de{' '}
-                  {formatBRLDecimal(installment12x)} no cartão
-                </p>
-              )}
+              <PaymentPrice fullPrice={activeProduct.fullPrice} />
             </div>
 
             <p className="text-[15px] leading-[1.6] text-[#cbd5e1]">
@@ -390,7 +377,7 @@ export function ProductPresentationView({
                 <CreditCard className="h-4.5 w-4.5 text-[#38bdf8]" aria-hidden="true" />
                 {checkoutLoading
                   ? 'Gerando link de pagamento...'
-                  : 'Comprar online com Pix ou cartão'}
+                  : 'Pagar online pelo site'}
               </button>
               {checkoutError && (
                 <p className="text-center text-[12.5px] font-medium leading-relaxed text-red-400">

@@ -1,3 +1,5 @@
+import { PaymentPrice } from './PaymentPrice';
+import { paymentSummary } from '../data/paymentPricing';
 import { useEffect, useRef, useState } from 'react';
 import {
   Check,
@@ -129,7 +131,7 @@ export function ProductShelfCarousel({
     const extra = customInquiryNote.trim()
       ? `\nObservação: ${customInquiryNote.trim()}`
       : '';
-    return `Olá, equipe AUGE Notebooks! Tenho interesse no *${product.name}* (${product.conditionTag}) anunciado por *${product.priceLabel}*.${product.secondaryPriceLabel ? ` Também gostaria de saber sobre o valor de ${product.secondaryPriceLabel}.` : ''}${customerLine}\nLink do produto: ${productUrl}\nImagem: ${imageUrl}${extra}`;
+    return `Olá, equipe AUGE Notebooks! Tenho interesse no *${product.name}* (${product.conditionTag}) anunciado por *${paymentSummary(product.fullPrice)}*.${customerLine}\nLink do produto: ${productUrl}\nImagem: ${imageUrl}${extra}`;
   };
 
   const handleCopyMessage = async (product: StoreProduct) => {
@@ -147,6 +149,7 @@ export function ProductShelfCarousel({
   // Não exige login. Adiciona o item ao carrinho antes de criar o checkout,
   // para que ele continue lá caso o pagamento não seja concluído.
   const handleBuyOnline = async (product: StoreProduct) => {
+    if (product.variants?.length) { onExploreProduct(product.id); return; }
     if (checkoutLoadingId || product.stockCount <= 0) return;
     setCheckoutErrorId(null);
     setCheckoutLoadingId(product.id);
@@ -374,14 +377,7 @@ export function ProductShelfCarousel({
 
                       {/* Price Line */}
                       <div className="mt-2 min-h-[48px] px-1 tabular-nums">
-                        <p className="text-[16px] font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">
-                          {product.priceLabel}
-                        </p>
-                        {product.secondaryPriceLabel && (
-                          <p className="mt-1 border-t border-black/[0.06] dark:border-white/[0.08] pt-1.5 text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                            {product.secondaryPriceLabel}
-                          </p>
-                        )}
+                        <PaymentPrice fullPrice={product.fullPrice} />
                       </div>
                     </div>
 
@@ -414,13 +410,8 @@ export function ProductShelfCarousel({
                             ? 'Gerando link...'
                             : 'Comprar online'}
                         </button>
+                        {checkoutErrorId === product.id && <p role="status" className="text-xs">Pagamento online indisponível. Use o WhatsApp.</p>}
                       </div>
-                      {checkoutErrorId === product.id && (
-                        <p className="mt-2 px-1 text-[12px] font-medium leading-relaxed text-red-400">
-                          Não foi possível iniciar o pagamento online. Tente
-                          novamente.
-                        </p>
-                      )}
 
                       <button
                         type="button"
@@ -523,14 +514,7 @@ export function ProductShelfCarousel({
                   </div>
 
                   <div className="mt-3 tabular-nums">
-                    <p className="font-display text-[20px] font-semibold">
-                      {detailProduct.priceLabel}
-                    </p>
-                    {detailProduct.secondaryPriceLabel && (
-                      <p className="text-[13px] text-[#6e6e73] dark:text-[#a1a1a6]">
-                        {detailProduct.secondaryPriceLabel}
-                      </p>
-                    )}
+                    <PaymentPrice fullPrice={detailProduct.fullPrice} />
                   </div>
 
                   <p className="mt-3 text-[14px] leading-[1.45] text-[#424245] dark:text-[#cccccc]">
@@ -641,7 +625,7 @@ export function ProductShelfCarousel({
                   {whatsappProduct.name}
                 </p>
                 <p className="text-[14px] text-[#424245] dark:text-[#a1a1a6] tabular-nums">
-                  {whatsappProduct.priceLabel}
+                  {paymentSummary(whatsappProduct.fullPrice)}
                 </p>
               </div>
             </div>

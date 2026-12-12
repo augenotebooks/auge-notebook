@@ -1,8 +1,8 @@
 import { useState } from 'react';
+import { money, paymentPrices, paymentSummary } from '../data/paymentPricing';
 import { ExternalLink, Minus, Plus, ShoppingCart, Trash2, X } from 'lucide-react';
 import {
   buildWhatsAppLink,
-  formatBRLDecimal,
 } from '../data/storeCatalog';
 import type { AuthUser, StoreProduct } from '../types/catalog';
 import { ResilientImage } from './ResilientImage';
@@ -32,10 +32,8 @@ export function buildDirectProductWhatsAppLink(
   quantity = 1,
   currentUser?: AuthUser | null
 ): string {
-  const productUrl = buildProductShareUrl(product.id);
+  const productUrl = buildProductShareUrl(product.listingId ?? product.id);
   const imageUrl = resolveAbsoluteImageUrl(product.photoSrc);
-  const totalValue =
-    product.fullPrice > 0 ? formatBRLDecimal(product.fullPrice * quantity) : product.priceLabel;
 
   const lines = [
     'Olá, equipe *AUGE Notebooks*! Gostaria de comprar o seguinte equipamento:',
@@ -45,7 +43,7 @@ export function buildDirectProductWhatsAppLink(
     `*SKU:* ${product.sku}`,
     `*Condição:* ${product.conditionTag}`,
     `*Quantidade:* ${quantity}`,
-    `*Valor:* ${product.priceLabel}${quantity > 1 && product.fullPrice > 0 ? ` (Total: ${totalValue})` : ''}`,
+    `*Pagamento:* ${paymentSummary(product.fullPrice, quantity)}`,
     `*Link do produto:* ${productUrl}`,
     `*Imagem do produto:* ${imageUrl}`,
   ].filter(Boolean);
@@ -54,6 +52,7 @@ export function buildDirectProductWhatsAppLink(
 }
 
 interface CartDrawerProps {
+  authToken: string | null;
   isOpen: boolean;
   onClose: () => void;
   items: CartItem[];
@@ -65,6 +64,7 @@ interface CartDrawerProps {
 }
 
 export function CartDrawer({
+  authToken,
   isOpen,
   onClose,
   items,
@@ -74,16 +74,49 @@ export function CartDrawer({
   onClearCart,
   onOpenAuth,
 }: CartDrawerProps) {
+  const [couponCode, setCouponCode] = useState('');
+  const [couponMessage, setCouponMessage] = useState('');
+  const [validatedToken, setValidatedToken] = useState<string | null>(null);
+  const [couponBusy, setCouponBusy] = useState(false);
+
+  async function applyCoupon() {
+    setValidatedToken(null);
+    if (!authToken || currentUser?.role !== 'customer') {
+      setCouponMessage('Entre ou cadastre-se para usar o cupom.');
+      if (!currentUser) onOpenAuth();
+      return;
+    }
+    setCouponBusy(true);
+    try {
+      const response = await fetch('/api/coupons/welcome/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({ code: couponCode }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.eligible) throw new Error(result.error || 'Cupom indisponível.');
+      setValidatedToken(authToken);
+      setCouponMessage('Cupom aplicado. A primeira compra será conferida pelo WhatsApp.');
+    } catch (error) {
+      setCouponMessage(error instanceof Error ? error.message : 'Cupom indisponível.');
+    } finally {
+      setCouponBusy(false);
+    }
+  }
+
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+
 
   if (!isOpen) return null;
 
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
-  const subtotal = items.reduce(
-    (sum, item) => sum + (item.product.fullPrice || 0) * item.quantity,
-    0
-  );
+  const pixTotal = items.reduce((sum, item) => sum + paymentPrices(item.product.fullPrice).pix * item.quantity, 0);
+  const cardTotal = items.reduce((sum, item) => sum + paymentPrices(item.product.fullPrice).card * item.quantity, 0);
+
+  const couponApplied = Boolean(authToken && validatedToken === authToken && currentUser?.role === 'customer');
+  const pixDiscount = couponApplied ? Math.round(pixTotal * 5 / 100) : 0;
+  const cardDiscount = couponApplied ? Math.round(cardTotal * 5 / 100) : 0;
 
   const buildCartWhatsAppHref = () => {
     const lines: string[] = [
@@ -97,20 +130,21 @@ export function CartDrawer({
     }
 
     items.forEach((item, idx) => {
-      const productUrl = buildProductShareUrl(item.product.id);
+      const productUrl = buildProductShareUrl(item.product.listingId ?? item.product.id);
       const imageUrl = resolveAbsoluteImageUrl(item.product.photoSrc);
       lines.push(
         `${idx + 1}. *${item.product.name}* (SKU: ${item.product.sku})`,
         `   • Qtd: ${item.quantity} | ${item.product.conditionTag}`,
-        `   • Preço: ${item.product.priceLabel}`,
+        `   • Preço: ${paymentSummary(item.product.fullPrice, item.quantity)}`,
         `   • Link do produto: ${productUrl}`,
         `   • Imagem: ${imageUrl}`,
         ''
       );
     });
 
-    if (subtotal > 0) {
-      lines.push(`*Total estimado:* ${formatBRLDecimal(subtotal)}`);
+    if (pixTotal > 0) {
+      if (couponApplied) lines.push(`*Cupom BEMVINDO5 −5%:* −${money(pixDiscount)} no Pix | −${money(cardDiscount)} no cartão (sujeito à confirmação de primeira compra)`);
+      lines.push(`*Total no Pix:* ${money(pixTotal - pixDiscount)}`, `*Total no cartão:* ${money(cardTotal - cardDiscount)} (até 18x com juros)`);
     }
 
     return buildWhatsAppLink(lines.join('\n'));
@@ -151,6 +185,7 @@ export function CartDrawer({
       setCheckoutLoading(false);
     }
   };
+
 
   return (
     <div
@@ -256,7 +291,7 @@ export function CartDrawer({
                       </div>
 
                       <p className="mt-1 text-[13px] font-medium text-[#cbd5e1] tabular-nums">
-                        {product.priceLabel}
+                        {paymentSummary(product.fullPrice)}
                       </p>
 
                       <div className="mt-3 flex items-center justify-between">
@@ -284,7 +319,7 @@ export function CartDrawer({
 
                         {product.fullPrice > 0 && (
                           <span className="text-[14px] font-semibold text-white tabular-nums">
-                            {formatBRLDecimal(product.fullPrice * quantity)}
+                            {money(paymentPrices(product.fullPrice).pix * quantity)}
                           </span>
                         )}
                       </div>
@@ -311,12 +346,24 @@ export function CartDrawer({
           <div className="border-t border-white/[0.08] bg-[#070b12] px-6 py-5 space-y-3">
             <div className="flex items-baseline justify-between">
               <span className="text-[13.5px] text-[#94a3b8]">
-                Total estimado no Pix
+                Totais do pedido
               </span>
               <span className="font-display text-[22px] font-semibold text-white tabular-nums">
-                {subtotal > 0 ? formatBRLDecimal(subtotal) : 'Sob consulta'}
+                {pixTotal > 0 ? `Pix ${money(pixTotal - pixDiscount)} · Cartão ${money(cardTotal - cardDiscount)}` : 'Sob consulta'}
               </span>
             </div>
+
+            <form onSubmit={(event) => { event.preventDefault(); void applyCoupon(); }}>
+              <label htmlFor="welcome-coupon" className="block text-sm">Cupom de desconto</label>
+              <div className="flex gap-2">
+                <input id="welcome-coupon" value={couponCode} maxLength={32}
+                  className="min-w-0 flex-1 rounded border border-[#64748b] bg-transparent px-2 py-1"
+                  onChange={(event) => { setCouponCode(event.target.value); setValidatedToken(null); setCouponMessage(''); }} />
+                <button type="submit" disabled={couponBusy || !couponCode.trim()}>Aplicar</button>
+              </div>
+              <p role="status" className="text-sm">{couponMessage}</p>
+              {couponApplied && <p className="text-sm">Cupom BEMVINDO5 −5% · −{money(pixDiscount)} no Pix · −{money(cardDiscount)} no cartão</p>}
+            </form>
 
             {!currentUser ? (
               <button
@@ -345,22 +392,22 @@ export function CartDrawer({
             <button
               type="button"
               onClick={handlePayOnline}
-              disabled={checkoutLoading}
+              disabled={checkoutLoading || couponApplied}
               className="flex w-full items-center justify-center gap-2 rounded-full border border-[#00a8f3]/60 bg-[#0071e3]/10 py-3 text-[14px] font-semibold text-white transition-colors hover:bg-[#0071e3]/25 disabled:opacity-60"
             >
               {checkoutLoading
                 ? 'Gerando link de pagamento...'
-                : 'Pagar online com Pix ou cartão'}
+                : 'Pagar online pelo site'}
             </button>
             <p className="text-center text-[12px] leading-relaxed text-[#86868b]">
-              Você será levado para a página segura da InfinitePay. Pix sem
-              taxa, cartão em até 12x.
+              Pix com 15% de desconto ou cartão em até 12x. Confira o total antes de pagar.
             </p>
             {checkoutError && (
               <p className="text-center text-[12.5px] font-medium leading-relaxed text-red-400">
                 {checkoutError}
               </p>
             )}
+            {couponApplied && <p className="text-center text-xs">Finalize pelo WhatsApp para usar o BEMVINDO5.</p>}
           </div>
         )}
       </div>

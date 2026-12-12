@@ -79,7 +79,7 @@ export function CheckoutReturnView({
             Confirmando seu pagamento...
           </h1>
           <p className="mt-2 text-[14.5px] leading-relaxed text-[#86868b]">
-            Estamos conferindo com a InfinitePay. Só um instante.
+            Estamos conferindo o pagamento. Só um instante.
           </p>
         </>
       )}
@@ -120,7 +120,7 @@ export function CheckoutReturnView({
             Aguardando confirmação do pagamento
           </h1>
           <p className="mt-2 text-[14.5px] leading-relaxed text-[#cbd5e1]">
-            Ainda não recebemos a confirmação da InfinitePay. Se você já
+            Ainda não recebemos a confirmação do pagamento. Se você já
             pagou, aguarde alguns instantes e verifique novamente — pagamentos
             por Pix podem levar um pouco para compensar.
           </p>
