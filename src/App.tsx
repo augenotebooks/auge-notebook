@@ -253,7 +253,7 @@ export default function App() {
   };
 
   const activeProduct =
-    liveProducts.find((p) => p.id === route.productId) ?? liveProducts[0];
+    liveProducts.find((p) => p.id === route.productId || p.variants?.some(variant => variant.id === route.productId)) ?? liveProducts[0];
 
   // Strict role guard: only verified admin sessions can view AdminDashboardView
   if (adminDashboardOpen && currentUser?.role === 'admin' && authToken) {
@@ -343,10 +343,7 @@ export default function App() {
         )}
 
         {route.page === 'checkout-return' && (
-          <CheckoutReturnView
-            onNavigatePath={navigateTo}
-            onClearCart={() => setCart([])}
-          />
+          <CheckoutReturnView onNavigatePath={navigateTo} onClearCart={() => setCart([])} />
         )}
 
         {route.page === 'product' && (
@@ -468,6 +465,7 @@ export default function App() {
 
         {/* Cart Drawer (Direct WhatsApp purchase with product photo, price & link) */}
         <CartDrawer
+          authToken={authToken}
           isOpen={cartOpen}
           onClose={() => setCartOpen(false)}
           items={cart}

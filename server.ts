@@ -43,6 +43,7 @@ const VALID_AREAS: Record<Exclude<UsageArea, 'all'>, string> = {
 };
 
 interface PersistedCustomer {
+  welcomeCouponUsedAt?: string;
   id: string;
   name: string;
   email: string;
@@ -165,7 +166,7 @@ const INFINITEPAY_REDIRECT_URL =
   'https://augenotebooks.com.br/?pagamento=concluido';
 const INFINITEPAY_WEBHOOK_URL =
   'https://augenotebooks.com.br/api/checkout/webhook';
-const INFINITEPAY_PIX_DISCOUNT = 10;
+const INFINITEPAY_PIX_DISCOUNT = 15;
 
 interface CheckoutOrderItem {
   id: string;
@@ -752,7 +753,29 @@ async function startServer(): Promise<void> {
 
   app.get('/api/products', (_req, res) => {
     const store = readStore();
-    res.json({ products: store.products });
+    const white = store.products.find(product => product.id === 'jbl-tune-520bt-branco');
+    const black = store.products.find(product => product.id === 'jbl-tune-530bt-preto');
+    if (!white || !black) return res.json({ products: store.products });
+
+    const variant = (product: StoreProduct, label: string, hex: string, specs: string[]) => ({
+      id: product.id, sku: product.sku, name: product.name, label, hex,
+      photoSrc: product.photoSrc, stockCount: product.stockCount,
+      stockStatus: product.stockStatus, specs,
+      description: product.description,
+    });
+    const combined: StoreProduct = {
+      ...white,
+      name: 'Fone JBL Tune 520BT / 530BT',
+      stockCount: white.stockCount + black.stockCount,
+      swatches: [],
+      variants: [
+        variant(white, 'Branco', '#f5f5f5', ['Bluetooth 5.3', 'Até 57 h de bateria', '157 g']),
+        variant(black, 'Preto', '#111111', ['Bluetooth 6.0', 'Até 76 h de bateria', '152 g', 'Nº de série MM0354-AQ0072439']),
+      ],
+    };
+    return res.json({ products: store.products.flatMap(product =>
+      product.id === black.id ? [] : [product.id === white.id ? combined : product]
+    ) });
   });
 
   // ── InfinitePay Checkout Integrado (pagamento online) ────────────────────
@@ -929,6 +952,37 @@ async function startServer(): Promise<void> {
   });
 
   // ── Unified Auth (Admin & Customer Accounts) ─────────────────────────────
+  app.post('/api/coupons/welcome/validate', (req, res) => {
+    const authorization = req.headers.authorization;
+    const user = authorization?.startsWith('Bearer ')
+      ? verifySessionToken(authorization.slice(7).trim())
+      : null;
+    const customer = user?.role === 'customer'
+      ? readStore().customers.find(entry => entry.id === user.id)
+      : undefined;
+    if (!customer) return res.status(401).json({ error: 'Entre ou cadastre-se para usar o cupom.' });
+    if (String(req.body?.code ?? '').trim().toUpperCase() !== 'BEMVINDO5') {
+      return res.status(400).json({ error: 'Cupom inválido.' });
+    }
+    if (customer.welcomeCouponUsedAt) {
+      return res.status(409).json({ error: 'Cupom já utilizado nesta conta' });
+    }
+    return res.json({ eligible: true });
+  });
+
+  app.post('/api/admin/coupons/welcome/confirm', requireAdminAuth, (req, res) => {
+    const email = String(req.body?.email ?? '').trim().toLowerCase();
+    const store = readStore();
+    const customer = store.customers.find(entry => entry.email.toLowerCase() === email);
+    if (!customer) return res.status(404).json({ error: 'Conta de cliente não encontrada.' });
+    if (customer.welcomeCouponUsedAt) {
+      return res.status(409).json({ error: 'Cupom já utilizado nesta conta' });
+    }
+    customer.welcomeCouponUsedAt = new Date().toISOString();
+    writeStore(store);
+    return res.json({ confirmed: true });
+  });
+
   app.get('/api/auth/status', (req, res) => {
     const store = readStore();
     const envPass = process.env.AUGE_ADMIN_PASSCODE?.trim() || '';
