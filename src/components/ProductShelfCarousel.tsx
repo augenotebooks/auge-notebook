@@ -19,7 +19,6 @@ import {
 import type { AuthUser } from '../types/catalog';
 import { useSmoothScrollProgress } from '../hooks/useSmoothScrollMotion';
 import {
-  buildDirectProductWhatsAppLink,
   buildProductShareUrl,
   resolveAbsoluteImageUrl,
 } from './CartDrawer';
@@ -361,18 +360,6 @@ export function ProductShelfCarousel({
                           Ver detalhes
                         </button>
 
-                        <a
-                          href={buildDirectProductWhatsAppLink(
-                            product,
-                            1,
-                            currentUser
-                          )}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[12.5px] font-medium text-[#00a8f3] hover:underline whitespace-nowrap shrink-0"
-                        >
-                          Comprar direto
-                        </a>
                       </div>
 
                       <button
