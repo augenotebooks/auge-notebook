@@ -27,7 +27,9 @@ echo "$(date '+%F %T') novo commit $NEW_SHA, atualizando..." >> "$LOG"
 git reset --hard origin/main >> "$LOG" 2>&1 || exit 1
 docker cp "$REPO_DIR/index.html" auge-loja:/app/index.html >> "$LOG" 2>&1
 if [ -d "$REPO_DIR/src" ]; then
-  docker cp "$REPO_DIR/src" auge-loja:/app/src >> "$LOG" 2>&1
+  # copiar o CONTEUDO de src (src/.) — copiar o diretorio criaria /app/src/src
+  # e o build usaria o codigo antigo, como aconteceu no deploy 15f1807
+  docker cp "$REPO_DIR/src/." auge-loja:/app/src/ >> "$LOG" 2>&1
 fi
 # server: so os arquivos .ts da raiz, nunca a pasta data (estoque)
 for f in "$REPO_DIR"/server/*.ts; do
