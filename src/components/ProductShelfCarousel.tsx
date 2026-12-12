@@ -66,6 +66,10 @@ export function ProductShelfCarousel({
   );
   const [customInquiryNote, setCustomInquiryNote] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [checkoutLoadingId, setCheckoutLoadingId] = useState<string | null>(
+    null
+  );
+  const [checkoutErrorId, setCheckoutErrorId] = useState<string | null>(null);
 
   const trackRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
@@ -136,6 +140,38 @@ export function ProductShelfCarousel({
       window.setTimeout(() => setCopiedId(null), 2200);
     } catch {
       setCopiedId(null);
+    }
+  };
+
+  // Compra online direta (InfinitePay), mesmo padrão da página do produto.
+  // Não exige login. Adiciona o item ao carrinho antes de criar o checkout,
+  // para que ele continue lá caso o pagamento não seja concluído.
+  const handleBuyOnline = async (product: StoreProduct) => {
+    if (checkoutLoadingId || product.stockCount <= 0) return;
+    setCheckoutErrorId(null);
+    setCheckoutLoadingId(product.id);
+    try {
+      onAddToCart(product);
+      const res = await fetch('/api/checkout/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: [{ id: product.id, quantity: 1 }],
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        checkout_url?: string;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.checkout_url) {
+        setCheckoutErrorId(product.id);
+        return;
+      }
+      window.location.href = data.checkout_url;
+    } catch {
+      setCheckoutErrorId(product.id);
+    } finally {
+      setCheckoutLoadingId(null);
     }
   };
 
@@ -360,7 +396,31 @@ export function ProductShelfCarousel({
                           Ver detalhes
                         </button>
 
+                        <button
+                          type="button"
+                          onClick={() => handleBuyOnline(product)}
+                          disabled={
+                            checkoutLoadingId === product.id ||
+                            product.stockCount <= 0
+                          }
+                          title={
+                            product.stockCount <= 0
+                              ? 'Produto sem estoque no momento'
+                              : undefined
+                          }
+                          className="text-[12.5px] font-medium text-[#00a8f3] hover:underline whitespace-nowrap shrink-0 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {checkoutLoadingId === product.id
+                            ? 'Gerando link...'
+                            : 'Comprar online'}
+                        </button>
                       </div>
+                      {checkoutErrorId === product.id && (
+                        <p className="mt-2 px-1 text-[12px] font-medium leading-relaxed text-red-400">
+                          Não foi possível iniciar o pagamento online. Tente
+                          novamente.
+                        </p>
+                      )}
 
                       <button
                         type="button"
