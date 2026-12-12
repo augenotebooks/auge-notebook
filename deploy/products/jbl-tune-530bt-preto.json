@@ -1,0 +1,36 @@
+{
+  "id": "jbl-tune-530bt-preto",
+  "sku": "AG-JBL-530BT-BLK",
+  "categories": [
+    "acessorios"
+  ],
+  "subfolder": "Fones de Ouvido",
+  "area": "mobilidade",
+  "areaLabel": "Áudio & Acessórios",
+  "stockCount": 1,
+  "stockStatus": "Pronta entrega",
+  "conditionTag": "Novo",
+  "name": "Fone JBL Tune 530BT Preto | Bluetooth 6.0",
+  "priceLabel": "R$ 299,99 em 10x sem juros no cartão",
+  "secondaryPriceLabel": "R$ 269,99 no Pix (10% de desconto)",
+  "fullPrice": 299.99,
+  "interestFreeInstallments": 10,
+  "description": "Fone de ouvido sem fio JBL Tune 530BT preto, com som JBL Pure Bass, até 76 horas de bateria e Bluetooth 6.0 com conexão multi-point. Retirada em Brasília/DF.",
+  "specs": [
+    "Modelo JBL Tune 530BT · Preto · Nº de Série MM0354-AQ0072439",
+    "Som JBL Pure Bass · Driver dinâmico de 33 mm",
+    "Bluetooth 6.0 · Conexão multi-point (2 aparelhos ao mesmo tempo)",
+    "Até 76 horas de bateria · Carga rápida: 5 min = 5 h de música",
+    "2 microfones beamforming para chamadas perfeitas · Até 45 h de conversação",
+    "Carregamento USB-C em cerca de 2 h · Dobrável · Peso 152 g · App JBL Headphones"
+  ],
+  "swatches": [
+    {
+      "id": "black",
+      "label": "Preto",
+      "hex": "#111111"
+    }
+  ],
+  "photoSrc": "/uploads/jbl-tune-530bt-preto/capa.png",
+  "createdVia": "dashboard"
+}
