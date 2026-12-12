@@ -22,6 +22,7 @@ export interface ProductSwatch {
   id: string;
   label: string;
   hex: string;
+  productId?: string;
 }
 
 export interface StoreProduct {

@@ -29,6 +29,12 @@
       "id": "white",
       "label": "Branco",
       "hex": "#f5f5f7"
+    },
+    {
+      "id": "black",
+      "label": "Preto",
+      "hex": "#111111",
+      "productId": "jbl-tune-530bt-preto"
     }
   ],
   "photoSrc": "/uploads/jbl-tune-520bt-branco/capa.png",

@@ -220,7 +220,16 @@ export function ProductPresentationView({
                         <button
                           key={swatch.id}
                           type="button"
-                          onClick={() => setSelectedSwatchIdx(idx)}
+                          onClick={() => {
+                            if (
+                              swatch.productId &&
+                              swatch.productId !== activeProduct.id
+                            ) {
+                              onSelectProduct(swatch.productId);
+                            } else {
+                              setSelectedSwatchIdx(idx);
+                            }
+                          }}
                           aria-label={`Selecionar cor ${swatch.label}`}
                           style={{ backgroundColor: swatch.hex }}
                           className={`h-5 w-5 rounded-full border border-white/25 transition-transform ${
