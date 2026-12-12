@@ -17,6 +17,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const ROOT_DIR = process.cwd();
 const DATA_DIR = path.resolve(ROOT_DIR, 'server', 'data');
 const STORE_FILE = path.resolve(DATA_DIR, 'store.json');
+const ORDERS_FILE = path.resolve(DATA_DIR, 'orders.json');
 const UPLOADS_DIR = path.resolve(ROOT_DIR, 'public', 'uploads');
 const SESSION_SECRET =
   process.env.SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
@@ -146,6 +147,181 @@ function writeStore(data: PersistedStore): void {
   const tmpFile = `${STORE_FILE}.${crypto.randomUUID()}.tmp`;
   fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), 'utf8');
   fs.renameSync(tmpFile, STORE_FILE);
+}
+
+// ── InfinitePay Checkout Integrado (pagamento online) ──────────────────────
+// Docs: https://www.infinitepay.io/checkout-documentacao
+// O site cria um link de pagamento pela API; o cliente paga na página da
+// InfinitePay (Pix taxa zero, cartão em até 12x) e volta pela redirect_url.
+// Credenciais SEMPRE de variáveis de ambiente (nunca fixas no código):
+//   INFINITEPAY_HANDLE   = InfiniteTag da conta, sem o "$" (ex.: auge-notebooks)
+//   INFINITEPAY_API_KEY  = chave de API da conta (começa com inchk_)
+// Sem elas, /api/checkout/create responde 503. O arquivo orders.json é dado
+// vivo (server/data, nunca vai para o GitHub) como o store.json.
+const INFINITEPAY_LINKS_URL = 'https://api.checkout.infinitepay.io/links';
+const INFINITEPAY_PAYMENT_CHECK_URL =
+  'https://api.checkout.infinitepay.io/payment_check';
+const INFINITEPAY_REDIRECT_URL =
+  'https://augenotebooks.com.br/?pagamento=concluido';
+const INFINITEPAY_WEBHOOK_URL =
+  'https://augenotebooks.com.br/api/checkout/webhook';
+const INFINITEPAY_PIX_DISCOUNT = 10;
+
+interface CheckoutOrderItem {
+  id: string;
+  name: string;
+  quantity: number;
+  priceCents: number;
+}
+
+interface CheckoutOrder {
+  order_nsu: string;
+  items: CheckoutOrderItem[];
+  amountCents: number;
+  status: 'created' | 'paid';
+  checkout_url: string;
+  slug?: string;
+  transaction_nsu?: string;
+  capture_method?: string;
+  paid_amount_cents?: number;
+  installments?: number;
+  createdAt: string;
+  paidAt?: string;
+}
+
+function readOrders(): CheckoutOrder[] {
+  ensureDirs();
+  if (!fs.existsSync(ORDERS_FILE)) return [];
+  try {
+    const parsed: unknown = JSON.parse(fs.readFileSync(ORDERS_FILE, 'utf8'));
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (o): o is CheckoutOrder =>
+        Boolean(o) &&
+        typeof (o as CheckoutOrder).order_nsu === 'string' &&
+        Array.isArray((o as CheckoutOrder).items)
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeOrders(orders: CheckoutOrder[]): void {
+  ensureDirs();
+  const tmpFile = `${ORDERS_FILE}.${crypto.randomUUID()}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(orders, null, 2), 'utf8');
+  fs.renameSync(tmpFile, ORDERS_FILE);
+}
+
+function getInfinitePayConfig(): { handle: string; apiKey: string } | null {
+  const handle = process.env.INFINITEPAY_HANDLE?.trim() || '';
+  const apiKey = process.env.INFINITEPAY_API_KEY?.trim() || '';
+  if (!handle || !apiKey) return null;
+  return { handle, apiKey };
+}
+
+interface PaymentCheckResult {
+  paid: boolean;
+  capture_method?: string;
+  paid_amount_cents?: number;
+  installments?: number;
+}
+
+async function infinitePayPaymentCheck(
+  config: { handle: string; apiKey: string },
+  orderNsu: string,
+  slug: string,
+  transactionNsu: string
+): Promise<PaymentCheckResult | null> {
+  try {
+    const res = await fetch(INFINITEPAY_PAYMENT_CHECK_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Api-Key': config.apiKey,
+      },
+      body: JSON.stringify({
+        handle: config.handle,
+        order_nsu: orderNsu,
+        transaction_nsu: transactionNsu,
+        slug,
+      }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      success?: boolean;
+      paid?: boolean;
+      paid_amount?: number;
+      installments?: number;
+      capture_method?: string;
+    };
+    return {
+      paid: data.success !== false && data.paid === true,
+      capture_method:
+        typeof data.capture_method === 'string' ? data.capture_method : undefined,
+      paid_amount_cents:
+        typeof data.paid_amount === 'number' ? data.paid_amount : undefined,
+      installments:
+        typeof data.installments === 'number' ? data.installments : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// Confirma o pagamento na InfinitePay e, só com paid:true, marca o pedido
+// como pago e baixa o estoque. O webhook da InfinitePay não tem assinatura,
+// por isso nunca se confia nele sozinho: todo aviso passa pelo payment_check.
+// Idempotente: a baixa de estoque só acontece uma vez, na transição
+// created -> paid (o webhook pode chegar mais de uma vez).
+async function confirmInfinitePayOrder(
+  orderNsu: string,
+  slug: string,
+  transactionNsu: string
+): Promise<{ found: boolean; paid: boolean; order?: CheckoutOrder }> {
+  const config = getInfinitePayConfig();
+  if (!config) return { found: false, paid: false };
+  const orders = readOrders();
+  const order = orders.find((o) => o.order_nsu === orderNsu);
+  if (!order) return { found: false, paid: false };
+  if (order.status === 'paid') return { found: true, paid: true, order };
+
+  const check = await infinitePayPaymentCheck(
+    config,
+    orderNsu,
+    slug,
+    transactionNsu
+  );
+  if (!check || !check.paid) return { found: true, paid: false, order };
+
+  order.status = 'paid';
+  order.slug = slug;
+  order.transaction_nsu = transactionNsu;
+  order.capture_method = check.capture_method;
+  order.paid_amount_cents = check.paid_amount_cents;
+  order.installments = check.installments;
+  order.paidAt = new Date().toISOString();
+  writeOrders(orders);
+
+  const store = readStore();
+  let changed = false;
+  for (const item of order.items) {
+    const product = store.products.find((p) => p.id === item.id);
+    if (product && product.stockCount > 0) {
+      product.stockCount = Math.max(0, product.stockCount - item.quantity);
+      changed = true;
+    }
+  }
+  if (changed) {
+    appendActivity(store, {
+      source: 'system',
+      action: 'Pagamento online confirmado (InfinitePay)',
+      productName: `Pedido ${orderNsu}`,
+      summary: `${formatBRL(order.amountCents / 100)} · ${order.items.length} item(ns) · estoque baixado.`,
+    });
+    writeStore(store);
+  }
+  return { found: true, paid: true, order };
 }
 
 function normalizeEmail(raw: unknown): string {
@@ -577,6 +753,179 @@ async function startServer(): Promise<void> {
   app.get('/api/products', (_req, res) => {
     const store = readStore();
     res.json({ products: store.products });
+  });
+
+  // ── InfinitePay Checkout Integrado (pagamento online) ────────────────────
+  app.post('/api/checkout/create', async (req, res) => {
+    const config = getInfinitePayConfig();
+    if (!config) {
+      res.status(503).json({
+        error:
+          'Pagamento online ainda não configurado. Fale com a equipe AUGE pelo WhatsApp para concluir a compra.',
+      });
+      return;
+    }
+
+    const rawItems = (req.body as { items?: unknown } | undefined)?.items;
+    if (!Array.isArray(rawItems) || rawItems.length === 0) {
+      res.status(400).json({ error: 'Informe ao menos um item para pagar.' });
+      return;
+    }
+
+    const store = readStore();
+    const linkItems: Array<{ description: string; price: number; quantity: number }> =
+      [];
+    const orderItems: CheckoutOrderItem[] = [];
+    for (const raw of rawItems) {
+      const item = raw as { id?: unknown; quantity?: unknown };
+      const id = typeof item.id === 'string' ? item.id.trim() : '';
+      const quantity =
+        typeof item.quantity === 'number' && Number.isInteger(item.quantity)
+          ? item.quantity
+          : 0;
+      const product = store.products.find((p) => p.id === id);
+      if (!product) {
+        res
+          .status(400)
+          .json({ error: `Produto não encontrado: ${id || '?'}.` });
+        return;
+      }
+      if (quantity < 1 || quantity > product.stockCount) {
+        res.status(400).json({
+          error: `Quantidade indisponível para ${product.name} (estoque: ${product.stockCount}).`,
+        });
+        return;
+      }
+      if (!(product.fullPrice > 0)) {
+        res
+          .status(400)
+          .json({ error: `Preço indisponível para ${product.name}.` });
+        return;
+      }
+      const priceCents = Math.round(product.fullPrice * 100);
+      linkItems.push({ description: product.name, price: priceCents, quantity });
+      orderItems.push({
+        id: product.id,
+        name: product.name,
+        quantity,
+        priceCents,
+      });
+    }
+
+    const amountCents = linkItems.reduce(
+      (sum, i) => sum + i.price * i.quantity,
+      0
+    );
+    if (amountCents < 100) {
+      res
+        .status(400)
+        .json({ error: 'O valor mínimo para pagamento online é R$ 1,00.' });
+      return;
+    }
+
+    const orderNsu = `auge-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+    const validUntil = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
+    let checkoutUrl = '';
+    try {
+      const linkRes = await fetch(INFINITEPAY_LINKS_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Api-Key': config.apiKey,
+        },
+        body: JSON.stringify({
+          handle: config.handle,
+          items: linkItems,
+          order_nsu: orderNsu,
+          redirect_url: INFINITEPAY_REDIRECT_URL,
+          webhook_url: INFINITEPAY_WEBHOOK_URL,
+          options: {
+            discounts: { pix: INFINITEPAY_PIX_DISCOUNT },
+            single_payment: true,
+            require_delivery_address: false,
+            valid_until: validUntil,
+          },
+        }),
+      });
+      const linkData = (await linkRes.json().catch(() => null)) as {
+        url?: unknown;
+      } | null;
+      checkoutUrl =
+        typeof linkData?.url === 'string' ? linkData.url : '';
+      if (!linkRes.ok || !checkoutUrl) throw new Error('link recusado');
+    } catch {
+      res.status(502).json({
+        error:
+          'Não foi possível criar o pagamento online. Tente novamente ou compre pelo WhatsApp.',
+      });
+      return;
+    }
+
+    const orders = readOrders();
+    orders.push({
+      order_nsu: orderNsu,
+      items: orderItems,
+      amountCents,
+      status: 'created',
+      checkout_url: checkoutUrl,
+      createdAt: new Date().toISOString(),
+    });
+    writeOrders(orders);
+
+    res.json({ checkout_url: checkoutUrl, order_nsu: orderNsu });
+  });
+
+  app.post('/api/checkout/webhook', async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const orderNsu =
+      typeof body.order_nsu === 'string' ? body.order_nsu : '';
+    const transactionNsu =
+      typeof body.transaction_nsu === 'string' ? body.transaction_nsu : '';
+    const slug =
+      typeof body.invoice_slug === 'string'
+        ? body.invoice_slug
+        : typeof body.slug === 'string'
+          ? body.slug
+          : '';
+    if (orderNsu && transactionNsu && slug) {
+      await confirmInfinitePayOrder(orderNsu, slug, transactionNsu);
+    }
+    res.status(200).json({ ok: true });
+  });
+
+  app.get('/api/checkout/confirm', async (req, res) => {
+    const orderNsu =
+      typeof req.query.order_nsu === 'string' ? req.query.order_nsu : '';
+    const slug = typeof req.query.slug === 'string' ? req.query.slug : '';
+    const transactionNsu =
+      typeof req.query.transaction_nsu === 'string'
+        ? req.query.transaction_nsu
+        : '';
+    if (!orderNsu || !slug || !transactionNsu) {
+      res.status(400).json({ error: 'Parâmetros de confirmação incompletos.' });
+      return;
+    }
+    if (!getInfinitePayConfig()) {
+      res
+        .status(503)
+        .json({ error: 'Pagamento online ainda não configurado.' });
+      return;
+    }
+    const result = await confirmInfinitePayOrder(
+      orderNsu,
+      slug,
+      transactionNsu
+    );
+    if (!result.found) {
+      res.status(404).json({ error: 'Pedido não encontrado.' });
+      return;
+    }
+    res.json({
+      paid: result.paid,
+      order_nsu: orderNsu,
+      status: result.paid ? 'paid' : 'awaiting',
+    });
   });
 
   // ── Unified Auth (Admin & Customer Accounts) ─────────────────────────────

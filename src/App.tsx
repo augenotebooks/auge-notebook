@@ -5,6 +5,7 @@ import { AdminDashboardView } from './components/AdminDashboardView';
 import { AssistancePage } from './components/AssistancePage';
 import { AuthAccountModal } from './components/AuthAccountModal';
 import { CartDrawer, CartItem } from './components/CartDrawer';
+import { CheckoutReturnView } from './components/CheckoutReturnView';
 import { ConfiguratorDrawer } from './components/ConfiguratorDrawer';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
@@ -339,6 +340,13 @@ export default function App() {
 
         {route.page === 'assistance' && (
           <AssistancePage onNavigatePath={navigateTo} />
+        )}
+
+        {route.page === 'checkout-return' && (
+          <CheckoutReturnView
+            onNavigatePath={navigateTo}
+            onClearCart={() => setCart([])}
+          />
         )}
 
         {route.page === 'product' && (

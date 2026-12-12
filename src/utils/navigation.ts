@@ -8,6 +8,7 @@ export type AppPage =
   | 'trade-in'
   | 'assistance'
   | 'product'
+  | 'checkout-return'
   | 'admin';
 
 export interface ParsedRoute {
@@ -44,6 +45,14 @@ export function getProductPath(productId: string): string {
 
 export function parseLocation(pathname: string, search: string): ParsedRoute {
   const params = new URLSearchParams(search);
+  // Retorno do pagamento online (InfinitePay): ?pagamento=concluido&order_nsu=...&slug=...&transaction_nsu=...
+  if (params.get('pagamento')?.trim() === 'concluido') {
+    return {
+      page: 'checkout-return',
+      category: 'all',
+      productId: null,
+    };
+  }
   const productParam = params.get('produto')?.trim();
   if (productParam) {
     return {
@@ -103,6 +112,9 @@ export function getDocumentTitle(
     return prod
       ? `${prod.name} | AUGE Notebooks`
       : 'Produto | AUGE Notebooks';
+  }
+  if (route.page === 'checkout-return') {
+    return 'Pagamento — AUGE Notebooks';
   }
   if (route.page === 'trade-in') {
     return 'Compramos seu Notebook — Avaliação Grátis | AUGE Notebooks';

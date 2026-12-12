@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ExternalLink, Minus, Plus, ShoppingCart, Trash2, X } from 'lucide-react';
 import {
   buildWhatsAppLink,
@@ -73,6 +74,9 @@ export function CartDrawer({
   onClearCart,
   onOpenAuth,
 }: CartDrawerProps) {
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+
   if (!isOpen) return null;
 
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
@@ -110,6 +114,42 @@ export function CartDrawer({
     }
 
     return buildWhatsAppLink(lines.join('\n'));
+  };
+
+  const handlePayOnline = async () => {
+    if (checkoutLoading) return;
+    setCheckoutError(null);
+    setCheckoutLoading(true);
+    try {
+      const res = await fetch('/api/checkout/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: items.map((item) => ({
+            id: item.product.id,
+            quantity: item.quantity,
+          })),
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        checkout_url?: string;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.checkout_url) {
+        setCheckoutError(
+          data?.error ||
+            'Não foi possível iniciar o pagamento online. Tente novamente ou compre pelo WhatsApp.'
+        );
+        return;
+      }
+      window.location.href = data.checkout_url;
+    } catch {
+      setCheckoutError(
+        'Não foi possível iniciar o pagamento online. Verifique sua conexão e tente novamente.'
+      );
+    } finally {
+      setCheckoutLoading(false);
+    }
   };
 
   return (
@@ -300,6 +340,26 @@ export function CartDrawer({
                 Comprar pelo WhatsApp
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               </a>
+            )}
+
+            <button
+              type="button"
+              onClick={handlePayOnline}
+              disabled={checkoutLoading}
+              className="flex w-full items-center justify-center gap-2 rounded-full border border-[#00a8f3]/60 bg-[#0071e3]/10 py-3 text-[14px] font-semibold text-white transition-colors hover:bg-[#0071e3]/25 disabled:opacity-60"
+            >
+              {checkoutLoading
+                ? 'Gerando link de pagamento...'
+                : 'Pagar online com Pix ou cartão'}
+            </button>
+            <p className="text-center text-[12px] leading-relaxed text-[#86868b]">
+              Você será levado para a página segura da InfinitePay. Pix sem
+              taxa, cartão em até 12x.
+            </p>
+            {checkoutError && (
+              <p className="text-center text-[12.5px] font-medium leading-relaxed text-red-400">
+                {checkoutError}
+              </p>
             )}
           </div>
         )}
