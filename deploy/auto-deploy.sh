@@ -40,24 +40,6 @@ if [ -d "$REPO_DIR/public" ]; then
   docker cp "$REPO_DIR/public/." auge-loja:/tmp/public-new/ >> "$LOG" 2>&1
   docker exec -u root auge-loja sh -c 'rm -rf /tmp/public-new/uploads; cp -r /tmp/public-new/. /app/public/; rm -rf /tmp/public-new' >> "$LOG" 2>&1
 fi
-# package.json: sincronizar e instalar dependencias quando mudar (ex.:
-# nodemailer, usado pelo e-mail de venda). O npm install roda SOMENTE
-# quando o package.json mudou, comparado pelo checksum do arquivo dentro
-# do conteiner — sem isso o servidor quebraria ao importar a dependencia
-# nova, porque o deploy nao copiava o package.json nem instalava nada.
-if [ -f "$REPO_DIR/package.json" ]; then
-  OLD_PKG_SUM=$(docker exec auge-loja sha256sum /app/package.json 2>/dev/null | cut -d' ' -f1 || echo "")
-  NEW_PKG_SUM=$(sha256sum "$REPO_DIR/package.json" | cut -d' ' -f1)
-  docker cp "$REPO_DIR/package.json" auge-loja:/app/package.json >> "$LOG" 2>&1
-  if [ "$OLD_PKG_SUM" != "$NEW_PKG_SUM" ]; then
-    echo "$(date '+%F %T') package.json alterado, instalando dependencias..." >> "$LOG"
-    # --legacy-peer-deps: o package.json do repo tem um conflito pre-existente
-    # de peer (vite 8.4 pede esbuild ^0.27||^0.28, o repo fixa esbuild ^0.25)
-    # e o `npm install` puro falha com ERESOLVE. Com legacy-peer-deps a
-    # instalacao conclui e o build continua usando o esbuild ja instalado.
-    docker exec -u root auge-loja npm install --legacy-peer-deps --no-audit --no-fund >> "$LOG" 2>&1 || { echo "npm install falhou" >> "$LOG"; exit 1; }
-  fi
-fi
 docker exec -u root auge-loja npm run build >> "$LOG" 2>&1 || { echo "build falhou" >> "$LOG"; exit 1; }
 docker exec -u root auge-loja sh -c 'cp -r /app/src/assets/images /app/dist/src/assets/ 2>/dev/null; chown -R node:node /app/dist 2>/dev/null; true' >> "$LOG" 2>&1
 docker restart auge-loja >> "$LOG" 2>&1

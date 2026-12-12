@@ -20,7 +20,6 @@ import {
   Send,
   ShieldCheck,
   Trash2,
-  Truck,
   Webhook,
   X,
 } from 'lucide-react';
@@ -33,7 +32,6 @@ import type {
   AdminActivityItem,
   AuthUser,
   IntegrationStatus,
-  OnlineOrder,
   ProductCategory,
   StoreProduct,
   UsageArea,
@@ -42,7 +40,6 @@ import { ResilientImage } from './ResilientImage';
 
 type DashboardTab =
   | 'overview'
-  | 'orders'
   | 'chatgpt'
   | 'catalog'
   | 'gpt-actions'
@@ -112,7 +109,6 @@ const SOURCE_LABELS: Record<string, string> = {
 
 const TAB_TITLES: Record<DashboardTab, string> = {
   overview: 'Visão Geral',
-  orders: 'Pedidos Online',
   'gpt-actions': 'Receber do ChatGPT (Actions)',
   catalog: 'Catálogo & Estoque',
   chatgpt: 'Assistente API (OpenAI)',
@@ -174,107 +170,6 @@ export function AdminDashboardView({
   const [activities, setActivities] = useState<AdminActivityItem[]>([]);
   const [integration, setIntegration] = useState<IntegrationStatus | null>(null);
   const [loadingOverview, setLoadingOverview] = useState(false);
-
-  // Pedidos online (InfinitePay + Melhor Envio)
-  const [orders, setOrders] = useState<OnlineOrder[]>([]);
-  const [loadingOrders, setLoadingOrders] = useState(false);
-  const [ordersError, setOrdersError] = useState('');
-  const [ordersBusy, setOrdersBusy] = useState<string | null>(null);
-
-  const loadOrders = async (token: string) => {
-    setLoadingOrders(true);
-    setOrdersError('');
-    try {
-      const res = await fetch('/api/admin/orders', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.status === 401 || res.status === 403) {
-        setAdminToken(null);
-        setAdminUser(null);
-        onAuthUpdated?.(null, null);
-        return;
-      }
-      if (!res.ok) throw new Error('Não foi possível carregar os pedidos.');
-      const data = (await res.json()) as { orders?: OnlineOrder[] };
-      setOrders(Array.isArray(data.orders) ? data.orders : []);
-    } catch (error) {
-      setOrdersError(
-        error instanceof Error ? error.message : 'Não foi possível carregar os pedidos.'
-      );
-    } finally {
-      setLoadingOrders(false);
-    }
-  };
-
-  const retryOrderShipment = async (orderNsu: string) => {
-    if (!adminToken || ordersBusy) return;
-    setOrdersBusy(`${orderNsu}:shipment`);
-    setOrdersError('');
-    try {
-      const res = await fetch(
-        `/api/admin/orders/${encodeURIComponent(orderNsu)}/retry-shipment`,
-        {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${adminToken}` },
-        }
-      );
-      const data = (await res.json().catch(() => null)) as {
-        order?: OnlineOrder;
-        error?: string;
-      } | null;
-      if (!res.ok) throw new Error(data?.error || 'Não foi possível gerar a etiqueta.');
-      if (data?.order) {
-        setOrders((prev) =>
-          prev.map((order) =>
-            order.order_nsu === orderNsu ? data.order as OnlineOrder : order
-          )
-        );
-      }
-    } catch (error) {
-      setOrdersError(
-        error instanceof Error ? error.message : 'Não foi possível gerar a etiqueta.'
-      );
-    } finally {
-      setOrdersBusy(null);
-    }
-  };
-
-  const resendOrderEmail = async (orderNsu: string) => {
-    if (!adminToken || ordersBusy) return;
-    setOrdersBusy(`${orderNsu}:email`);
-    setOrdersError('');
-    try {
-      const res = await fetch(
-        `/api/admin/orders/${encodeURIComponent(orderNsu)}/resend-email`,
-        {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${adminToken}` },
-        }
-      );
-      const data = (await res.json().catch(() => null)) as {
-        order?: OnlineOrder;
-        error?: string;
-      } | null;
-      if (!res.ok) throw new Error(data?.error || 'Não foi possível reenviar o e-mail.');
-      if (data?.order) {
-        setOrders((prev) =>
-          prev.map((order) =>
-            order.order_nsu === orderNsu ? data.order as OnlineOrder : order
-          )
-        );
-      }
-    } catch (error) {
-      setOrdersError(
-        error instanceof Error ? error.message : 'Não foi possível reenviar o e-mail.'
-      );
-    } finally {
-      setOrdersBusy(null);
-    }
-  };
-
-  useEffect(() => {
-    if (activeTab === 'orders' && adminToken) void loadOrders(adminToken);
-  }, [activeTab, adminToken]);
 
   // Catalog filters & modal state
   const [catalogSearch, setCatalogSearch] = useState('');
@@ -973,11 +868,6 @@ export function AdminDashboardView({
                 icon: LayoutDashboard,
               },
               {
-                id: 'orders' as DashboardTab,
-                label: 'Pedidos Online',
-                icon: Truck,
-              },
-              {
                 id: 'gpt-actions' as DashboardTab,
                 label: 'Receber do ChatGPT',
                 icon: Webhook,
@@ -1256,285 +1146,6 @@ export function AdminDashboardView({
           )}
 
           {/* 2. CHATGPT COMMAND STUDIO (OPENAI API) */}
-          {activeTab === 'orders' && (
-            <section className="space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <h2 className="font-display text-[20px] font-semibold text-white">
-                    Pedidos Online
-                  </h2>
-                  <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-[#94a3b8]">
-                    Vendas pelo pagamento online (InfinitePay), com frete e
-                    etiqueta do Melhor Envio e e-mail de venda para o suporte.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => adminToken && void loadOrders(adminToken)}
-                  disabled={loadingOrders}
-                  className="inline-flex items-center gap-2 rounded-full border border-[#2b323c] bg-[#11151b] px-4 py-2 text-[13px] font-medium text-[#f5f5f7] transition-colors hover:border-white/30 disabled:opacity-60"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                  {loadingOrders ? 'Atualizando...' : 'Atualizar'}
-                </button>
-              </div>
-
-              {ordersError && (
-                <p className="rounded-xl border border-red-500/30 bg-red-950/30 px-3.5 py-2.5 text-[13px] text-red-300">
-                  {ordersError}
-                </p>
-              )}
-
-              {orders.length === 0 && !loadingOrders ? (
-                <div className="rounded-2xl border border-[#2b323c] bg-[#0a0f18] p-8 text-center">
-                  <Truck className="mx-auto h-8 w-8 text-[#6e7681]" aria-hidden="true" />
-                  <p className="mt-3 font-display text-[16px] font-semibold text-white">
-                    Nenhum pedido online ainda.
-                  </p>
-                  <p className="mt-1 text-[13px] text-[#86868b]">
-                    Os pedidos pagos pelo site aparecem aqui, com cliente,
-                    frete, etiqueta e rastreio.
-                  </p>
-                </div>
-              ) : (
-                orders.map((order) => {
-                  const productsTotalCents = order.items.reduce(
-                    (sum, item) => sum + item.priceCents * item.quantity,
-                    0
-                  );
-                  const freightCents =
-                    order.shipping?.mode === 'delivery'
-                      ? (order.shipping.price_cents ?? 0)
-                      : 0;
-                  const shipment = order.shipment;
-                  const canRetryShipment =
-                    order.status === 'paid' &&
-                    order.shipping?.mode === 'delivery' &&
-                    shipment?.status !== 'ready' &&
-                    shipment?.status !== 'processing';
-                  return (
-                    <article
-                      key={order.order_nsu}
-                      className="rounded-2xl border border-[#2b323c] bg-[#0a0f18] p-5"
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.08] pb-4">
-                        <div>
-                          <p className="font-display text-[15.5px] font-semibold text-white">
-                            Pedido {order.order_nsu}
-                          </p>
-                          <p className="mt-0.5 text-[12.5px] text-[#86868b]">
-                            {new Date(order.createdAt).toLocaleString('pt-BR', {
-                              timeZone: 'America/Sao_Paulo',
-                            })}
-                            {order.paidAt
-                              ? ` · pago em ${new Date(order.paidAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`
-                              : ''}
-                          </p>
-                        </div>
-                        <span
-                          className={`rounded-full px-3 py-1 text-[12px] font-semibold ${
-                            order.status === 'paid'
-                              ? 'bg-emerald-500/15 text-emerald-300'
-                              : 'bg-amber-500/15 text-amber-300'
-                          }`}
-                        >
-                          {order.status === 'paid' ? 'Pago' : 'Aguardando pagamento'}
-                        </span>
-                      </div>
-
-                      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-                        <div>
-                          <p className="text-[12px] font-semibold uppercase tracking-wide text-[#86868b]">
-                            Itens
-                          </p>
-                          <ul className="mt-2 space-y-1.5">
-                            {order.items.map((item) => (
-                              <li
-                                key={item.id}
-                                className="flex items-baseline justify-between gap-3 text-[13.5px]"
-                              >
-                                <span className="text-[#f5f5f7]">
-                                  {item.quantity}x {item.name}
-                                </span>
-                                <span className="shrink-0 font-medium text-white tabular-nums">
-                                  {formatBRLDecimal(
-                                    (item.priceCents * item.quantity) / 100
-                                  )}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                          <div className="mt-3 space-y-1 border-t border-white/[0.08] pt-3 text-[13.5px]">
-                            <p className="flex justify-between gap-3">
-                              <span className="text-[#94a3b8]">Produtos</span>
-                              <span className="font-medium text-white tabular-nums">
-                                {formatBRLDecimal(productsTotalCents / 100)}
-                              </span>
-                            </p>
-                            <p className="flex justify-between gap-3">
-                              <span className="text-[#94a3b8]">
-                                Frete
-                                {order.shipping?.mode === 'delivery'
-                                  ? ` — ${order.shipping.company_name ?? ''} ${order.shipping.service_name ?? ''}`
-                                  : ' — retirada na loja'}
-                              </span>
-                              <span className="font-medium text-white tabular-nums">
-                                {formatBRLDecimal(freightCents / 100)}
-                              </span>
-                            </p>
-                            <p className="flex justify-between gap-3 font-semibold">
-                              <span className="text-white">Total</span>
-                              <span className="text-white tabular-nums">
-                                {formatBRLDecimal(order.amountCents / 100)}
-                              </span>
-                            </p>
-                            <p className="text-[12.5px] text-[#94a3b8]">
-                              Pagamento:{' '}
-                              {order.capture_method === 'pix'
-                                ? 'Pix'
-                                : order.installments && order.installments > 1
-                                  ? `Cartão em ${order.installments}x`
-                                  : 'Cartão'}
-                              {order.paid_amount_cents
-                                ? ` — ${formatBRLDecimal(order.paid_amount_cents / 100)}`
-                                : ''}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div>
-                          <p className="text-[12px] font-semibold uppercase tracking-wide text-[#86868b]">
-                            Cliente e entrega
-                          </p>
-                          {order.customer ? (
-                            <div className="mt-2 space-y-1 text-[13.5px] leading-relaxed">
-                              <p className="font-medium text-white">
-                                {order.customer.name}
-                              </p>
-                              <p className="text-[#cbd5e1]">
-                                {order.customer.email} · {order.customer.phone}
-                              </p>
-                              {order.customer.document && (
-                                <p className="text-[#cbd5e1]">
-                                  CPF: {order.customer.document}
-                                </p>
-                              )}
-                              <p className="text-[#cbd5e1]">
-                                {order.customer.address}, {order.customer.number}
-                                {order.customer.complement
-                                  ? ` — ${order.customer.complement}`
-                                  : ''}
-                                <br />
-                                {order.customer.district} — {order.customer.city}/
-                                {order.customer.state_abbr} · CEP{' '}
-                                {order.customer.postal_code.replace(
-                                  /(\d{5})(\d{3})/,
-                                  '$1-$2'
-                                )}
-                              </p>
-                            </div>
-                          ) : (
-                            <p className="mt-2 text-[13.5px] text-[#94a3b8]">
-                              Sem dados de entrega (retirada na loja ou compra
-                              direta).
-                            </p>
-                          )}
-
-                          <div className="mt-4 rounded-xl border border-[#2b323c] bg-[#11151b] p-3.5">
-                            <p className="text-[12px] font-semibold uppercase tracking-wide text-[#86868b]">
-                              Etiqueta — Melhor Envio
-                            </p>
-                            {!shipment || shipment.status === 'processing' ? (
-                              <p className="mt-1.5 text-[13px] text-[#94a3b8]">
-                                {shipment?.status === 'processing'
-                                  ? 'Gerando etiqueta...'
-                                  : 'Etiqueta ainda não gerada.'}
-                              </p>
-                            ) : shipment.status === 'ready' ? (
-                              <div className="mt-1.5 space-y-1.5 text-[13.5px]">
-                                {shipment.tracking_code && (
-                                  <p className="text-[#f5f5f7]">
-                                    Rastreio:{' '}
-                                    <span className="font-semibold">
-                                      {shipment.tracking_code}
-                                    </span>
-                                  </p>
-                                )}
-                                {(shipment.print_url || shipment.label_url) && (
-                                  <a
-                                    href={
-                                      shipment.print_url ?? shipment.label_url
-                                    }
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1.5 font-semibold text-[#00a8f3] hover:underline"
-                                  >
-                                    <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                                    Imprimir etiqueta
-                                  </a>
-                                )}
-                              </div>
-                            ) : shipment.status === 'no-address' ? (
-                              <p className="mt-1.5 text-[13px] leading-relaxed text-[#94a3b8]">
-                                Sem endereço de entrega — combine a entrega com
-                                o cliente.
-                              </p>
-                            ) : (
-                              <div className="mt-1.5 space-y-2">
-                                <p className="text-[13px] leading-relaxed text-red-300">
-                                  Falha na etiqueta: {shipment.error ?? 'erro desconhecido'}
-                                </p>
-                                {canRetryShipment && (
-                                  <button
-                                    type="button"
-                                    onClick={() => void retryOrderShipment(order.order_nsu)}
-                                    disabled={ordersBusy === `${order.order_nsu}:shipment`}
-                                    className="inline-flex items-center gap-2 rounded-full border border-[#00a8f3]/60 bg-[#0071e3]/15 px-3.5 py-2 text-[12.5px] font-semibold text-white transition-colors hover:bg-[#0071e3]/30 disabled:opacity-60"
-                                  >
-                                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                                    Tentar gerar etiqueta novamente
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="mt-3 flex flex-wrap items-center gap-3 text-[13px]">
-                            <span
-                              className={
-                                order.saleEmail?.sent
-                                  ? 'text-emerald-300'
-                                  : 'text-[#94a3b8]'
-                              }
-                            >
-                              E-mail de venda:{' '}
-                              {order.saleEmail?.sent
-                                ? 'enviado'
-                                : 'não enviado'}
-                              {!order.saleEmail?.sent && order.saleEmail?.error
-                                ? ` (${order.saleEmail.error})`
-                                : ''}
-                            </span>
-                            {order.status === 'paid' && !order.saleEmail?.sent && (
-                              <button
-                                type="button"
-                                onClick={() => void resendOrderEmail(order.order_nsu)}
-                                disabled={ordersBusy === `${order.order_nsu}:email`}
-                                className="font-semibold text-[#00a8f3] hover:underline disabled:opacity-60"
-                              >
-                                Reenviar e-mail
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })
-              )}
-            </section>
-          )}
-
           {activeTab === 'chatgpt' && (
             <div className="space-y-6">
               {!integration?.openaiConfigured && (
