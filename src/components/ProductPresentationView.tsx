@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  CreditCard,
   ExternalLink,
   MapPin,
   Minus,
@@ -51,11 +52,14 @@ export function ProductPresentationView({
   const [selectedSwatchIdx, setSelectedSwatchIdx] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedSwatchIdx(0);
     setQuantity(1);
     setCopiedLink(false);
+    setCheckoutError(null);
   }, [activeProduct.id]);
 
   const activeSwatch =
@@ -93,6 +97,43 @@ export function ProductPresentationView({
       window.setTimeout(() => setCopiedLink(false), 2000);
     } catch {
       setCopiedLink(false);
+    }
+  };
+
+  // Compra online direta (InfinitePay), mesmo padrão do botão do carrinho.
+  // Não exige login. Adiciona o item ao carrinho antes de criar o checkout,
+  // para que ele continue lá caso o pagamento não seja concluído.
+  const handleBuyOnline = async () => {
+    if (checkoutLoading || activeProduct.stockCount <= 0) return;
+    setCheckoutError(null);
+    setCheckoutLoading(true);
+    try {
+      onAddToCart(activeProduct, quantity);
+      const res = await fetch('/api/checkout/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: [{ id: activeProduct.id, quantity }],
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        checkout_url?: string;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.checkout_url) {
+        setCheckoutError(
+          data?.error ||
+            'Não foi possível iniciar o pagamento online. Tente novamente ou compre pelo WhatsApp.'
+        );
+        return;
+      }
+      window.location.href = data.checkout_url;
+    } catch {
+      setCheckoutError(
+        'Não foi possível iniciar o pagamento online. Verifique sua conexão e tente novamente.'
+      );
+    } finally {
+      setCheckoutLoading(false);
     }
   };
 
@@ -334,6 +375,28 @@ export function ProductPresentationView({
                 Comprar direto no WhatsApp
                 <ExternalLink className="h-3.5 w-3.5 text-[#7dd3fc]" aria-hidden="true" />
               </a>
+
+              <button
+                type="button"
+                onClick={handleBuyOnline}
+                disabled={checkoutLoading || activeProduct.stockCount <= 0}
+                title={
+                  activeProduct.stockCount <= 0
+                    ? 'Produto sem estoque no momento'
+                    : undefined
+                }
+                className="flex w-full items-center justify-center gap-2.5 rounded-full border border-[#00a8f3]/60 bg-[#0071e3]/10 px-6 py-3.5 text-[14.5px] font-semibold text-white transition-colors hover:bg-[#0071e3]/25 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <CreditCard className="h-4.5 w-4.5 text-[#38bdf8]" aria-hidden="true" />
+                {checkoutLoading
+                  ? 'Gerando link de pagamento...'
+                  : 'Comprar online com Pix ou cartão'}
+              </button>
+              {checkoutError && (
+                <p className="text-center text-[12.5px] font-medium leading-relaxed text-red-400">
+                  {checkoutError}
+                </p>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-[13px]">
                 {activeProduct.configSize && (
