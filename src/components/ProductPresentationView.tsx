@@ -69,9 +69,6 @@ export function ProductPresentationView({
     currentUser
   );
 
-  const installment12x =
-    activeProduct.fullPrice > 0 ? (activeProduct.fullPrice * 1.119) / 12 : 0;
-
   const relatedProducts = useMemo(() => {
     const others = allProducts.filter((p) => p.id !== activeProduct.id);
     const sameCategory = others.filter((p) =>
@@ -266,12 +263,6 @@ export function ProductPresentationView({
 
             <div className="border-y border-white/[0.08] py-5 space-y-1.5 tabular-nums">
               <PaymentPrice fullPrice={activeProduct.fullPrice} />
-              {installment12x > 0 && (
-                <p className="text-[13px] text-[#94a3b8]">
-                  Estimativa parcelada em até 12x de{' '}
-                  {formatBRLDecimal(installment12x)} no cartão
-                </p>
-              )}
             </div>
 
             <p className="text-[15px] leading-[1.6] text-[#cbd5e1]">
