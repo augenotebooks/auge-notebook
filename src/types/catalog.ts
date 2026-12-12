@@ -25,7 +25,22 @@ export interface ProductSwatch {
   productId?: string;
 }
 
+export interface ProductVariant {
+  id: string;
+  sku: string;
+  label: string;
+  hex: string;
+  name: string;
+  photoSrc: string;
+  stockCount: number;
+  stockStatus: StoreProduct['stockStatus'];
+  specs: string[];
+  description: string;
+}
+
 export interface StoreProduct {
+  variants?: ProductVariant[];
+  listingId?: string;
   id: string;
   sku: string;
   categories: Exclude<ProductCategory, 'all'>[];

@@ -32,7 +32,7 @@ export function buildDirectProductWhatsAppLink(
   quantity = 1,
   currentUser?: AuthUser | null
 ): string {
-  const productUrl = buildProductShareUrl(product.id);
+  const productUrl = buildProductShareUrl(product.listingId ?? product.id);
   const imageUrl = resolveAbsoluteImageUrl(product.photoSrc);
 
   const lines = [
@@ -126,7 +126,7 @@ export function CartDrawer({
     }
 
     items.forEach((item, idx) => {
-      const productUrl = buildProductShareUrl(item.product.id);
+      const productUrl = buildProductShareUrl(item.product.listingId ?? item.product.id);
       const imageUrl = resolveAbsoluteImageUrl(item.product.photoSrc);
       lines.push(
         `${idx + 1}. *${item.product.name}* (SKU: ${item.product.sku})`,

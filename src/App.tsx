@@ -252,7 +252,7 @@ export default function App() {
   };
 
   const activeProduct =
-    liveProducts.find((p) => p.id === route.productId) ?? liveProducts[0];
+    liveProducts.find((p) => p.id === route.productId || p.variants?.some(variant => variant.id === route.productId)) ?? liveProducts[0];
 
   // Strict role guard: only verified admin sessions can view AdminDashboardView
   if (adminDashboardOpen && currentUser?.role === 'admin' && authToken) {

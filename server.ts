@@ -577,7 +577,29 @@ async function startServer(): Promise<void> {
 
   app.get('/api/products', (_req, res) => {
     const store = readStore();
-    res.json({ products: store.products });
+    const white = store.products.find(product => product.id === 'jbl-tune-520bt-branco');
+    const black = store.products.find(product => product.id === 'jbl-tune-530bt-preto');
+    if (!white || !black) return res.json({ products: store.products });
+
+    const variant = (product: StoreProduct, label: string, hex: string, specs: string[]) => ({
+      id: product.id, sku: product.sku, name: product.name, label, hex,
+      photoSrc: product.photoSrc, stockCount: product.stockCount,
+      stockStatus: product.stockStatus, specs,
+      description: product.description,
+    });
+    const combined: StoreProduct = {
+      ...white,
+      name: 'Fone JBL Tune 520BT / 530BT',
+      stockCount: white.stockCount + black.stockCount,
+      swatches: [],
+      variants: [
+        variant(white, 'Branco', '#f5f5f5', ['Bluetooth 5.3', 'Até 57 h de bateria', '157 g']),
+        variant(black, 'Preto', '#111111', ['Bluetooth 6.0', 'Até 76 h de bateria', '152 g', 'Nº de série MM0354-AQ0072439']),
+      ],
+    };
+    return res.json({ products: store.products.flatMap(product =>
+      product.id === black.id ? [] : [product.id === white.id ? combined : product]
+    ) });
   });
 
   // ── Unified Auth (Admin & Customer Accounts) ─────────────────────────────
