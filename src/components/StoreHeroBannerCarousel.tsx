@@ -1,3 +1,4 @@
+import lightBanner from '../assets/images/auge-banner-dia.jpg';
 import {
   ChevronRight,
   Headset,
@@ -290,14 +291,17 @@ export function StoreHeroBannerCarousel({
           src={HERO_BANNER_IMAGE}
           alt="AUGE Notebooks — Tecnologia no nível mais alto"
           decoding="async"
-          className="block h-auto w-full select-none"
+          className="auge-hero-night block h-auto w-full select-none"
         />
 
+        <img src={lightBanner} alt="" aria-hidden="true" decoding="async"
+          className="auge-hero-day pointer-events-none absolute inset-0 h-full w-full object-fill select-none"
+        />
         <RightBackgroundLines60FPS />
 
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-8 sm:h-16 md:h-20 bg-gradient-to-t from-[#05070b] via-[#05070b]/45 to-transparent"
+          className="auge-hero-fade pointer-events-none absolute inset-x-0 bottom-0 h-8 sm:h-16 md:h-20 bg-gradient-to-t from-[#05070b] via-[#05070b]/45 to-transparent"
         />
 
         {/* Desktop & Tablet Overlay CTAs */}

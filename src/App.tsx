@@ -61,9 +61,24 @@ export default function App() {
   const [selectedSize, setSelectedSize] = useState<ScreenSize>('14');
   const [selectedFinish, setSelectedFinish] = useState<FinishId>('space-black');
 
+  const [lightTheme, setLightTheme] = useState(() => {
+    try {
+      return localStorage.getItem('auge-theme') === 'light';
+    } catch {
+      return false;
+    }
+  });
+
   useEffect(() => {
-    document.documentElement.classList.add('dark');
-  }, []);
+    const root = document.documentElement;
+    root.classList.toggle('dark', !lightTheme);
+    root.dataset.augeTheme = lightTheme ? 'light' : 'dark';
+    try {
+      localStorage.setItem('auge-theme', root.dataset.augeTheme);
+    } catch {
+      // The switch remains usable when storage is unavailable.
+    }
+  }, [lightTheme]);
 
   // Sync route state with browser Back / Forward buttons
   useEffect(() => {
@@ -269,6 +284,8 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen overflow-x-clip bg-[#05070b] text-[#f5f5f7]">
         <Navbar
+          lightTheme={lightTheme}
+          onToggleTheme={() => setLightTheme(value => !value)}
           activePage={route.page}
           activeCategory={route.category}
           cartCount={totalCartCount}

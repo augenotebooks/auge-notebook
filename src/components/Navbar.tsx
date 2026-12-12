@@ -20,6 +20,8 @@ interface NavbarProps {
   cartCount: number;
   currentUser: AuthUser | null;
   onOpenCart: () => void;
+  lightTheme: boolean;
+  onToggleTheme: () => void;
   onOpenSearch: () => void;
   onOpenAccount: () => void;
   onNavigatePath: (path: string) => void;
@@ -81,6 +83,8 @@ export function Navbar({
   cartCount,
   currentUser,
   onOpenCart,
+  lightTheme,
+  onToggleTheme,
   onOpenSearch,
   onOpenAccount,
   onNavigatePath,
@@ -171,6 +175,10 @@ export function Navbar({
 
         {/* Right: Search, Login/Account, Cart & Blue WhatsApp Icon Button */}
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <button type="button" onClick={onToggleTheme} aria-pressed={lightTheme}
+            aria-label="Modo claro" className="auge-theme-switch rounded-full px-2 py-1 text-sm">
+            {lightTheme ? '☾' : '☀'}
+          </button>
           <button
             type="button"
             onClick={onOpenSearch}
