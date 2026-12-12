@@ -1,7 +1,7 @@
+import { money, paymentPrices, paymentSummary } from '../data/paymentPricing';
 import { ExternalLink, Minus, Plus, ShoppingCart, Trash2, X } from 'lucide-react';
 import {
   buildWhatsAppLink,
-  formatBRLDecimal,
 } from '../data/storeCatalog';
 import type { AuthUser, StoreProduct } from '../types/catalog';
 import { ResilientImage } from './ResilientImage';
@@ -33,8 +33,6 @@ export function buildDirectProductWhatsAppLink(
 ): string {
   const productUrl = buildProductShareUrl(product.id);
   const imageUrl = resolveAbsoluteImageUrl(product.photoSrc);
-  const totalValue =
-    product.fullPrice > 0 ? formatBRLDecimal(product.fullPrice * quantity) : product.priceLabel;
 
   const lines = [
     'Olá, equipe *AUGE Notebooks*! Gostaria de comprar o seguinte equipamento:',
@@ -44,7 +42,7 @@ export function buildDirectProductWhatsAppLink(
     `*SKU:* ${product.sku}`,
     `*Condição:* ${product.conditionTag}`,
     `*Quantidade:* ${quantity}`,
-    `*Valor:* ${product.priceLabel}${quantity > 1 && product.fullPrice > 0 ? ` (Total: ${totalValue})` : ''}`,
+    `*Pagamento:* ${paymentSummary(product.fullPrice, quantity)}`,
     `*Link do produto:* ${productUrl}`,
     `*Imagem do produto:* ${imageUrl}`,
   ].filter(Boolean);
@@ -76,10 +74,8 @@ export function CartDrawer({
   if (!isOpen) return null;
 
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
-  const subtotal = items.reduce(
-    (sum, item) => sum + (item.product.fullPrice || 0) * item.quantity,
-    0
-  );
+  const pixTotal = items.reduce((sum, item) => sum + paymentPrices(item.product.fullPrice).pix * item.quantity, 0);
+  const cardTotal = items.reduce((sum, item) => sum + paymentPrices(item.product.fullPrice).card * item.quantity, 0);
 
   const buildCartWhatsAppHref = () => {
     const lines: string[] = [
@@ -98,15 +94,15 @@ export function CartDrawer({
       lines.push(
         `${idx + 1}. *${item.product.name}* (SKU: ${item.product.sku})`,
         `   • Qtd: ${item.quantity} | ${item.product.conditionTag}`,
-        `   • Preço: ${item.product.priceLabel}`,
+        `   • Preço: ${paymentSummary(item.product.fullPrice, item.quantity)}`,
         `   • Link do produto: ${productUrl}`,
         `   • Imagem: ${imageUrl}`,
         ''
       );
     });
 
-    if (subtotal > 0) {
-      lines.push(`*Total estimado:* ${formatBRLDecimal(subtotal)}`);
+    if (pixTotal > 0) {
+      lines.push(`*Total no Pix:* ${money(pixTotal)}`, `*Total no cartão:* ${money(cardTotal)} (até 18x com juros)`);
     }
 
     return buildWhatsAppLink(lines.join('\n'));
@@ -216,7 +212,7 @@ export function CartDrawer({
                       </div>
 
                       <p className="mt-1 text-[13px] font-medium text-[#cbd5e1] tabular-nums">
-                        {product.priceLabel}
+                        {paymentSummary(product.fullPrice)}
                       </p>
 
                       <div className="mt-3 flex items-center justify-between">
@@ -244,7 +240,7 @@ export function CartDrawer({
 
                         {product.fullPrice > 0 && (
                           <span className="text-[14px] font-semibold text-white tabular-nums">
-                            {formatBRLDecimal(product.fullPrice * quantity)}
+                            {money(paymentPrices(product.fullPrice).pix * quantity)}
                           </span>
                         )}
                       </div>
@@ -274,7 +270,7 @@ export function CartDrawer({
                 Total estimado no Pix
               </span>
               <span className="font-display text-[22px] font-semibold text-white tabular-nums">
-                {subtotal > 0 ? formatBRLDecimal(subtotal) : 'Sob consulta'}
+                {pixTotal > 0 ? `Pix ${money(pixTotal)} · Cartão ${money(cardTotal)}` : 'Sob consulta'}
               </span>
             </div>
 

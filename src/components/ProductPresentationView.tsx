@@ -1,3 +1,4 @@
+import { PaymentPrice } from './PaymentPrice';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
@@ -264,14 +265,7 @@ export function ProductPresentationView({
             </div>
 
             <div className="border-y border-white/[0.08] py-5 space-y-1.5 tabular-nums">
-              <p className="font-display text-[28px] sm:text-[32px] font-semibold tracking-[-0.02em] text-white">
-                {activeProduct.priceLabel}
-              </p>
-              {activeProduct.secondaryPriceLabel && (
-                <p className="text-[14.5px] font-medium text-[#7dd3fc]">
-                  {activeProduct.secondaryPriceLabel}
-                </p>
-              )}
+              <PaymentPrice fullPrice={activeProduct.fullPrice} />
               {installment12x > 0 && (
                 <p className="text-[13px] text-[#94a3b8]">
                   Estimativa parcelada em até 12x de{' '}
