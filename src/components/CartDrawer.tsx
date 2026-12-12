@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { money, paymentPrices, paymentSummary } from '../data/paymentPricing';
 import { ExternalLink, Minus, Plus, ShoppingCart, Trash2, X } from 'lucide-react';
 import {
@@ -51,6 +52,7 @@ export function buildDirectProductWhatsAppLink(
 }
 
 interface CartDrawerProps {
+  authToken: string | null;
   isOpen: boolean;
   onClose: () => void;
   items: CartItem[];
@@ -62,6 +64,7 @@ interface CartDrawerProps {
 }
 
 export function CartDrawer({
+  authToken,
   isOpen,
   onClose,
   items,
@@ -71,11 +74,45 @@ export function CartDrawer({
   onClearCart,
   onOpenAuth,
 }: CartDrawerProps) {
+  const [couponCode, setCouponCode] = useState('');
+  const [couponMessage, setCouponMessage] = useState('');
+  const [validatedToken, setValidatedToken] = useState<string | null>(null);
+  const [couponBusy, setCouponBusy] = useState(false);
+
+  async function applyCoupon() {
+    setValidatedToken(null);
+    if (!authToken || currentUser?.role !== 'customer') {
+      setCouponMessage('Entre ou cadastre-se para usar o cupom.');
+      if (!currentUser) onOpenAuth();
+      return;
+    }
+    setCouponBusy(true);
+    try {
+      const response = await fetch('/api/coupons/welcome/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({ code: couponCode }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.eligible) throw new Error(result.error || 'Cupom indisponível.');
+      setValidatedToken(authToken);
+      setCouponMessage('Cupom aplicado. A primeira compra será conferida pelo WhatsApp.');
+    } catch (error) {
+      setCouponMessage(error instanceof Error ? error.message : 'Cupom indisponível.');
+    } finally {
+      setCouponBusy(false);
+    }
+  }
+
   if (!isOpen) return null;
 
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
   const pixTotal = items.reduce((sum, item) => sum + paymentPrices(item.product.fullPrice).pix * item.quantity, 0);
   const cardTotal = items.reduce((sum, item) => sum + paymentPrices(item.product.fullPrice).card * item.quantity, 0);
+
+  const couponApplied = Boolean(authToken && validatedToken === authToken && currentUser?.role === 'customer');
+  const pixDiscount = couponApplied ? Math.round(pixTotal * 5 / 100) : 0;
+  const cardDiscount = couponApplied ? Math.round(cardTotal * 5 / 100) : 0;
 
   const buildCartWhatsAppHref = () => {
     const lines: string[] = [
@@ -102,7 +139,8 @@ export function CartDrawer({
     });
 
     if (pixTotal > 0) {
-      lines.push(`*Total no Pix:* ${money(pixTotal)}`, `*Total no cartão:* ${money(cardTotal)} (até 18x com juros)`);
+      if (couponApplied) lines.push(`*Cupom BEMVINDO5 −5%:* −${money(pixDiscount)} no Pix | −${money(cardDiscount)} no cartão (sujeito à confirmação de primeira compra)`);
+      lines.push(`*Total no Pix:* ${money(pixTotal - pixDiscount)}`, `*Total no cartão:* ${money(cardTotal - cardDiscount)} (até 18x com juros)`);
     }
 
     return buildWhatsAppLink(lines.join('\n'));
@@ -267,12 +305,24 @@ export function CartDrawer({
           <div className="border-t border-white/[0.08] bg-[#070b12] px-6 py-5 space-y-3">
             <div className="flex items-baseline justify-between">
               <span className="text-[13.5px] text-[#94a3b8]">
-                Total estimado no Pix
+                Totais do pedido
               </span>
               <span className="font-display text-[22px] font-semibold text-white tabular-nums">
-                {pixTotal > 0 ? `Pix ${money(pixTotal)} · Cartão ${money(cardTotal)}` : 'Sob consulta'}
+                {pixTotal > 0 ? `Pix ${money(pixTotal - pixDiscount)} · Cartão ${money(cardTotal - cardDiscount)}` : 'Sob consulta'}
               </span>
             </div>
+
+            <form onSubmit={(event) => { event.preventDefault(); void applyCoupon(); }}>
+              <label htmlFor="welcome-coupon" className="block text-sm">Cupom de desconto</label>
+              <div className="flex gap-2">
+                <input id="welcome-coupon" value={couponCode} maxLength={32}
+                  className="min-w-0 flex-1 rounded border border-[#64748b] bg-transparent px-2 py-1"
+                  onChange={(event) => { setCouponCode(event.target.value); setValidatedToken(null); setCouponMessage(''); }} />
+                <button type="submit" disabled={couponBusy || !couponCode.trim()}>Aplicar</button>
+              </div>
+              <p role="status" className="text-sm">{couponMessage}</p>
+              {couponApplied && <p className="text-sm">Cupom BEMVINDO5 −5% · −{money(pixDiscount)} no Pix · −{money(cardDiscount)} no cartão</p>}
+            </form>
 
             {!currentUser ? (
               <button

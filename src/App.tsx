@@ -460,6 +460,7 @@ export default function App() {
 
         {/* Cart Drawer (Direct WhatsApp purchase with product photo, price & link) */}
         <CartDrawer
+          authToken={authToken}
           isOpen={cartOpen}
           onClose={() => setCartOpen(false)}
           items={cart}

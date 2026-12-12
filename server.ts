@@ -42,6 +42,7 @@ const VALID_AREAS: Record<Exclude<UsageArea, 'all'>, string> = {
 };
 
 interface PersistedCustomer {
+  welcomeCouponUsedAt?: string;
   id: string;
   name: string;
   email: string;
@@ -580,6 +581,37 @@ async function startServer(): Promise<void> {
   });
 
   // ── Unified Auth (Admin & Customer Accounts) ─────────────────────────────
+  app.post('/api/coupons/welcome/validate', (req, res) => {
+    const authorization = req.headers.authorization;
+    const user = authorization?.startsWith('Bearer ')
+      ? verifySessionToken(authorization.slice(7).trim())
+      : null;
+    const customer = user?.role === 'customer'
+      ? readStore().customers.find(entry => entry.id === user.id)
+      : undefined;
+    if (!customer) return res.status(401).json({ error: 'Entre ou cadastre-se para usar o cupom.' });
+    if (String(req.body?.code ?? '').trim().toUpperCase() !== 'BEMVINDO5') {
+      return res.status(400).json({ error: 'Cupom inválido.' });
+    }
+    if (customer.welcomeCouponUsedAt) {
+      return res.status(409).json({ error: 'Cupom já utilizado nesta conta' });
+    }
+    return res.json({ eligible: true });
+  });
+
+  app.post('/api/admin/coupons/welcome/confirm', requireAdminAuth, (req, res) => {
+    const email = String(req.body?.email ?? '').trim().toLowerCase();
+    const store = readStore();
+    const customer = store.customers.find(entry => entry.email.toLowerCase() === email);
+    if (!customer) return res.status(404).json({ error: 'Conta de cliente não encontrada.' });
+    if (customer.welcomeCouponUsedAt) {
+      return res.status(409).json({ error: 'Cupom já utilizado nesta conta' });
+    }
+    customer.welcomeCouponUsedAt = new Date().toISOString();
+    writeStore(store);
+    return res.json({ confirmed: true });
+  });
+
   app.get('/api/auth/status', (req, res) => {
     const store = readStore();
     const envPass = process.env.AUGE_ADMIN_PASSCODE?.trim() || '';
