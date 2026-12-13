@@ -25,6 +25,15 @@ if [ "$NEW_SHA" = "$OLD_SHA" ]; then
 fi
 echo "$(date '+%F %T') novo commit $NEW_SHA, atualizando..." >> "$LOG"
 git reset --hard origin/main >> "$LOG" 2>&1 || exit 1
+# O reset pode ter atualizado este script. O bash le o arquivo aos poucos,
+# entao sem reexecutar o resto rodaria a versao antiga (foi assim que o
+# deploy b53b0b62 nao instalou o nodemailer). Reexecuta a versao nova a
+# partir de uma copia estavel, uma unica vez, para a mudanca valer ja
+# neste ciclo.
+if [ "${AUTO_DEPLOY_REEXEC:-}" != "1" ]; then
+  cp "$REPO_DIR/deploy/auto-deploy.sh" /tmp/auto-deploy-run.sh >> "$LOG" 2>&1 || exit 1
+  AUTO_DEPLOY_REEXEC=1 exec bash /tmp/auto-deploy-run.sh
+fi
 docker cp "$REPO_DIR/index.html" auge-loja:/app/index.html >> "$LOG" 2>&1
 if [ -d "$REPO_DIR/src" ]; then
   # copiar o CONTEUDO de src (src/.) — copiar o diretorio criaria /app/src/src
@@ -35,6 +44,12 @@ fi
 for f in "$REPO_DIR"/server/*.ts; do
   [ -e "$f" ] && docker cp "$f" auge-loja:/app/server/ >> "$LOG" 2>&1
 done
+# server.ts da raiz: e o arquivo que o processo executa ("node server.ts").
+# Sem ele, mudancas no backend nao chegam ao conteiner (foi o que deixou
+# o /api/checkout/shipping-quote em 404 no deploy b53b0b62).
+if [ -f "$REPO_DIR/server.ts" ]; then
+  docker cp "$REPO_DIR/server.ts" auge-loja:/app/server.ts >> "$LOG" 2>&1
+fi
 if [ -d "$REPO_DIR/public" ]; then
   docker exec -u root auge-loja sh -c 'rm -rf /tmp/public-new && mkdir -p /tmp/public-new' >> "$LOG" 2>&1
   docker cp "$REPO_DIR/public/." auge-loja:/tmp/public-new/ >> "$LOG" 2>&1
