@@ -1476,7 +1476,56 @@ async function startServer(): Promise<void> {
   ensureDirs();
   const app = express();
   app.set('trust proxy', true);
+  app.disable('x-powered-by');
   app.use(express.json({ limit: '8mb' }));
+
+  // ── Segurança: cabeçalhos e limite de requisições ────────────────────────
+  app.use((_req, res, next) => {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Content-Security-Policy', "frame-ancestors 'self'");
+    next();
+  });
+
+  const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+  const RATE_RULES: Array<{ path: string; limit: number; windowMs: number }> = [
+    { path: '/api/auth/login', limit: 10, windowMs: 15 * 60_000 },
+    { path: '/api/auth/register', limit: 10, windowMs: 15 * 60_000 },
+    { path: '/api/auth/admin-setup', limit: 5, windowMs: 15 * 60_000 },
+    { path: '/api/checkout/create', limit: 20, windowMs: 60 * 60_000 },
+    { path: '/api/checkout/shipping-quote', limit: 60, windowMs: 60 * 60_000 },
+    { path: '/api/coupons/welcome/validate', limit: 30, windowMs: 60 * 60_000 },
+    { path: '/api/', limit: 600, windowMs: 15 * 60_000 },
+  ];
+  app.use((req, res, next) => {
+    const rule = RATE_RULES.find((item) => req.path.startsWith(item.path));
+    if (!rule) return next();
+    const ip =
+      (req.headers['cf-connecting-ip'] as string | undefined) || req.ip || 'unknown';
+    const now = Date.now();
+    const key = `${rule.path}:${ip}`;
+    let bucket = rateBuckets.get(key);
+    if (!bucket || bucket.resetAt <= now) {
+      bucket = { count: 0, resetAt: now + rule.windowMs };
+      rateBuckets.set(key, bucket);
+    }
+    bucket.count += 1;
+    if (rateBuckets.size > 10_000) {
+      for (const [bucketKey, value] of rateBuckets) {
+        if (value.resetAt <= now) rateBuckets.delete(bucketKey);
+      }
+    }
+    if (bucket.count > rule.limit) {
+      res.setHeader('Retry-After', String(Math.ceil((bucket.resetAt - now) / 1000)));
+      return res.status(429).json({
+        error: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.',
+      });
+    }
+    return next();
+  });
 
   // Serve uploaded product photos safely
   app.use('/uploads', express.static(UPLOADS_DIR, { maxAge: '7d' }));

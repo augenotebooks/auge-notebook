@@ -10,12 +10,26 @@ REPO_DIR="/root/auge-deploy"
 LAST_FILE="/root/auge-deploy-last-sha"
 LOG="/var/log/auge-deploy.log"
 echo "$(date '+%F %T') verificando GitHub ($REPO)..." >> "$LOG"
+GIT_AUTH=()
+if [ -s /root/.auge-github-token ]; then
+  TOKEN=$(cat /root/.auge-github-token)
+  GIT_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)")
+  unset TOKEN
+fi
 if [ ! -d "$REPO_DIR/.git" ]; then
   rm -rf "$REPO_DIR"
-  git clone --depth 1 "https://github.com/$REPO.git" "$REPO_DIR" >> "$LOG" 2>&1 || exit 1
+  git "${GIT_AUTH[@]}" clone --depth 1 "https://github.com/$REPO.git" "$REPO_DIR" >> "$LOG" 2>&1 || exit 1
 fi
 cd "$REPO_DIR" || exit 1
-git fetch origin main >> "$LOG" 2>&1
+# Repositorio privado: se existir /root/.auge-github-token (600), usa o token
+# so no cabecalho da requisicao, sem gravar no remote nem no log.
+GIT_AUTH=()
+if [ -s /root/.auge-github-token ]; then
+  TOKEN=$(cat /root/.auge-github-token)
+  GIT_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)")
+  unset TOKEN
+fi
+git "${GIT_AUTH[@]}" fetch origin main >> "$LOG" 2>&1
 git remote set-url origin "https://github.com/$REPO.git" >> "$LOG" 2>&1
 NEW_SHA=$(git rev-parse origin/main)
 OLD_SHA=$(cat "$LAST_FILE" 2>/dev/null || echo "")
