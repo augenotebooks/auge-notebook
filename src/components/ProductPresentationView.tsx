@@ -528,6 +528,59 @@ export function ProductPresentationView({
                   </div>
                 </div>
 
+                <div className="space-y-2">
+                  <p className="text-[13.5px] font-semibold text-white">
+                    Selecione uma configuração
+                  </p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {upgradeGroups[0].choices.flatMap((memoryChoice) =>
+                      upgradeGroups[1].choices.map((storageChoice) => {
+                        const comboCents =
+                          memoryChoice.priceCents + storageChoice.priceCents;
+                        const comboPixCents =
+                          (basePrices.pix + comboCents) * quantity;
+                        const isSelected =
+                          (upgradeSelection[upgradeGroups[0].id] ??
+                            upgradeGroups[0].choices[0].id) ===
+                            memoryChoice.id &&
+                          (upgradeSelection[upgradeGroups[1].id] ??
+                            upgradeGroups[1].choices[0].id) ===
+                            storageChoice.id;
+                        return (
+                          <button
+                            key={`${memoryChoice.id}-${storageChoice.id}`}
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() =>
+                              setUpgradeSelection({
+                                [upgradeGroups[0].id]: memoryChoice.id,
+                                [upgradeGroups[1].id]: storageChoice.id,
+                              })
+                            }
+                            className={`rounded-xl border px-3.5 py-3 text-left transition-colors ${
+                              isSelected
+                                ? 'border-[#00a8f3]/70 bg-[#0071e3]/15'
+                                : 'border-[#2b323c] bg-[#05070b] hover:border-[#00a8f3]/40'
+                            }`}
+                          >
+                            <span className="block text-[15px] font-semibold text-white tabular-nums">
+                              {money(comboPixCents)}
+                            </span>
+                            <span className="block text-[12px] text-[#94a3b8]">
+                              à vista no Pix
+                            </span>
+                            <span className="mt-2 block text-[12.5px] leading-relaxed text-[#cbd5e1]">
+                              Memória {memoryChoice.label}
+                              <br />
+                              Armazenamento {storageChoice.label}
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+
                 {upgradeGroups.map((group) => {
                   const selectedId =
                     upgradeSelection[group.id] ?? group.choices[0].id;
