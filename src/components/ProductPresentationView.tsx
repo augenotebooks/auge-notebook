@@ -13,8 +13,10 @@ import {
   ShieldCheck,
   ShoppingCart,
   Sparkles,
+  Truck,
 } from 'lucide-react';
 import { FinishId, ScreenSize } from '../data/augeCatalog';
+import { money } from '../data/paymentPricing';
 import { formatBRLDecimal } from '../data/storeCatalog';
 import type { AuthUser, StoreProduct } from '../types/catalog';
 import {
@@ -56,11 +58,32 @@ export function ProductPresentationView({
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
+  // ── Simulador de frete (Melhor Envio), antes do carrinho ─────────────────
+  interface SimShippingOption {
+    service_id: number;
+    service_name: string;
+    company_name: string;
+    price_cents: number;
+    delivery_time: number;
+    delivery_range_min?: number;
+    delivery_range_max?: number;
+  }
+  const [simCep, setSimCep] = useState('');
+  const [simLoading, setSimLoading] = useState(false);
+  const [simError, setSimError] = useState<string | null>(null);
+  const [simOptions, setSimOptions] = useState<SimShippingOption[]>([]);
+  const [simShowAll, setSimShowAll] = useState(false);
+  const [simQuotedFor, setSimQuotedFor] = useState('');
+
   useEffect(() => {
     setSelectedSwatchIdx(0);
     setQuantity(1);
     setCopiedLink(false);
     setCheckoutError(null);
+    setSimOptions([]);
+    setSimError(null);
+    setSimShowAll(false);
+    setSimQuotedFor('');
   }, [listing.id]);
 
   const variant = listing.variants?.[selectedSwatchIdx] ?? listing.variants?.[0];
@@ -138,6 +161,71 @@ export function ProductPresentationView({
       setCheckoutLoading(false);
     }
   };
+
+  const onlyDigits = (value: string) => value.replace(/\D/g, '');
+  const formatCep = (value: string) => {
+    const digits = onlyDigits(value).slice(0, 8);
+    return digits.length > 5
+      ? `${digits.slice(0, 5)}-${digits.slice(5)}`
+      : digits;
+  };
+
+  // A simulação vale para o produto, a quantidade e o CEP cotados;
+  // mudou um deles, limpa para o cliente recalcular.
+  useEffect(() => {
+    if (!simQuotedFor) return;
+    const current = `${activeProduct.id}:${quantity}:${onlyDigits(simCep)}`;
+    if (current !== simQuotedFor) {
+      setSimOptions([]);
+      setSimShowAll(false);
+      setSimQuotedFor('');
+    }
+  }, [activeProduct.id, quantity, simCep, simQuotedFor]);
+
+  async function fetchSimQuote() {
+    const cepDigits = onlyDigits(simCep);
+    if (cepDigits.length !== 8) {
+      setSimError('Informe um CEP válido com 8 dígitos.');
+      return;
+    }
+    setSimLoading(true);
+    setSimError(null);
+    setSimOptions([]);
+    setSimShowAll(false);
+    try {
+      const res = await fetch('/api/checkout/shipping-quote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          postal_code: cepDigits,
+          items: [{ id: activeProduct.id, quantity }],
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        options?: SimShippingOption[];
+        error?: string;
+      } | null;
+      if (!res.ok || !Array.isArray(data?.options)) {
+        setSimError(data?.error || 'Não foi possível calcular o frete agora.');
+        return;
+      }
+      if (data.options.length === 0) {
+        setSimError('Nenhuma opção de frete para este CEP.');
+        return;
+      }
+      const sorted = [...data.options].sort(
+        (a, b) => a.price_cents - b.price_cents
+      );
+      setSimOptions(sorted);
+      setSimQuotedFor(`${activeProduct.id}:${quantity}:${cepDigits}`);
+    } catch {
+      setSimError(
+        'Não foi possível calcular o frete agora. Verifique sua conexão.'
+      );
+    } finally {
+      setSimLoading(false);
+    }
+  }
 
   const maxOrderQty = Math.max(1, activeProduct.stockCount || 1);
 
@@ -311,6 +399,103 @@ export function ProductPresentationView({
             <p className="text-[15px] leading-[1.6] text-[#cbd5e1]">
               {activeProduct.description}
             </p>
+
+            {/* Simulador de frete — antes de colocar no carrinho */}
+            <div className="space-y-3 rounded-2xl border border-white/[0.08] bg-[#0b111c] p-4">
+              <div className="flex items-start gap-2.5">
+                <Truck
+                  className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#00a8f3]"
+                  aria-hidden="true"
+                />
+                <div>
+                  <p className="text-[14px] font-semibold text-white">
+                    Simular frete
+                  </p>
+                  <p className="text-[12.5px] leading-relaxed text-[#94a3b8]">
+                    Informe seu CEP e veja prazos e valores de entrega antes
+                    de comprar.
+                  </p>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  id="sim-cep"
+                  value={formatCep(simCep)}
+                  inputMode="numeric"
+                  autoComplete="postal-code"
+                  aria-label="CEP de entrega"
+                  className="min-w-0 flex-1 rounded-xl border border-[#2b323c] bg-[#05070b] px-3 py-2.5 text-[13.5px] text-white placeholder:text-[#6e7681] focus:border-[#00a8f3] focus:outline-none"
+                  placeholder="Seu CEP: 00000-000"
+                  onChange={(e) => setSimCep(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void fetchSimQuote();
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => void fetchSimQuote()}
+                  disabled={simLoading || onlyDigits(simCep).length !== 8}
+                  className="shrink-0 rounded-full border border-[#00a8f3]/60 bg-[#0071e3]/15 px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#0071e3]/30 disabled:opacity-60"
+                >
+                  {simLoading ? 'Calculando...' : 'Calcular'}
+                </button>
+              </div>
+              {simError && (
+                <p
+                  className="text-[12.5px] font-medium leading-relaxed text-red-400"
+                  role="status"
+                >
+                  {simError}
+                </p>
+              )}
+              {simOptions.length > 0 && (
+                <div className="space-y-2" aria-label="Opções de frete">
+                  {(simShowAll ? simOptions : simOptions.slice(0, 5)).map(
+                    (option) => {
+                      const range =
+                        option.delivery_range_min &&
+                        option.delivery_range_max
+                          ? `${option.delivery_range_min} a ${option.delivery_range_max} dias úteis`
+                          : `${option.delivery_time} dias úteis`;
+                      return (
+                        <div
+                          key={option.service_id}
+                          className="flex w-full items-center justify-between gap-3 rounded-xl border border-[#2b323c] bg-[#05070b] px-3.5 py-3"
+                        >
+                          <span>
+                            <span className="block text-[13.5px] font-semibold text-white">
+                              {option.company_name} {option.service_name}
+                            </span>
+                            <span className="block text-[12px] text-[#94a3b8]">
+                              Entrega em até {range}
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-[14px] font-semibold text-white tabular-nums">
+                            {money(option.price_cents)}
+                          </span>
+                        </div>
+                      );
+                    }
+                  )}
+                  {simOptions.length > 5 && (
+                    <button
+                      type="button"
+                      onClick={() => setSimShowAll((v) => !v)}
+                      className="text-[12.5px] font-medium text-[#00a8f3] hover:underline"
+                    >
+                      {simShowAll
+                        ? 'Mostrar menos opções'
+                        : `Mostrar todas as ${simOptions.length} opções`}
+                    </button>
+                  )}
+                </div>
+              )}
+              <p className="text-[11.5px] leading-relaxed text-[#86868b]">
+                Retirada na loja sem frete: QSC 01, Lote 01, Loja 03 —
+                Taguatinga Sul, Brasília/DF. O valor final do frete é
+                confirmado no carrinho, junto com o endereço completo.
+              </p>
+            </div>
 
             {/* Quantity & Action CTAs */}
             <div className="space-y-3 pt-1">
