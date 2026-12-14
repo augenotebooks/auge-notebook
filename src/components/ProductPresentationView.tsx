@@ -92,6 +92,123 @@ const UPGRADE_GROUPS: Record<string, UpgradeGroup[]> = {
       ],
     },
   ],
+  // Latitude 3410: 2 slots SO-DIMM DDR4 2667 (máx. 32 GB), unidade com
+  // 8 GB; 1 slot M.2 2230/2280 com SSD de 512 GB (troca). Peças +15%:
+  // memória 16 GB DDR4 R$ 801,42; 32 GB = 2x 16 GB; SSD 1 TB R$ 1.011,99.
+  'dell-latitude-3410': [
+    {
+      id: 'memoria',
+      question: 'Qual tamanho de memória é ideal para você?',
+      summaryLabel: 'Memória',
+      choices: [
+        {
+          id: 'ram-8gb',
+          label: '8 GB DDR4, 2667 MT/s',
+          detail: 'Configuração atual da unidade',
+          priceCents: 0,
+        },
+        {
+          id: 'ram-16gb',
+          label: '16 GB DDR4, 2667 MT/s',
+          detail: 'Upgrade instalado e testado na loja',
+          priceCents: 92163,
+        },
+        {
+          id: 'ram-32gb',
+          label: '32 GB DDR4, 2667 MT/s (máximo do modelo)',
+          detail: 'Upgrade instalado e testado na loja',
+          priceCents: 184327,
+        },
+      ],
+    },
+    {
+      id: 'armazenamento',
+      question: 'Qual tamanho de armazenamento é ideal para você?',
+      summaryLabel: 'Armazenamento',
+      choices: [
+        {
+          id: 'ssd-512gb',
+          label: 'SSD M.2 NVMe de 512 GB',
+          detail: 'Configuração atual da unidade',
+          priceCents: 0,
+        },
+        {
+          id: 'ssd-1tb',
+          label: 'SSD M.2 NVMe de 1 TB',
+          detail: 'Troca do SSD, instalado e testado na loja',
+          priceCents: 116379,
+        },
+      ],
+    },
+  ],
+  // Dell Pro 14 PC14250: 2 slots SO-DIMM DDR5 5200 (máx. 64 GB), unidade
+  // com 16 GB (1x 16 GB); 1 slot M.2 2230 com SSD de 512 GB (troca, 2280
+  // não cabe). Peças +15%: memória 16 GB DDR5 R$ 2.269,00 e SSD 2230
+  // 1 TB R$ 1.459,90, conferidos em 14/12/2026.
+  'dell-pro-14-pc14250': [
+    {
+      id: 'memoria',
+      question: 'Qual tamanho de memória é ideal para você?',
+      summaryLabel: 'Memória',
+      choices: [
+        {
+          id: 'ram-16gb',
+          label: '16 GB DDR5, 5200 MT/s',
+          detail: 'Configuração atual da unidade',
+          priceCents: 0,
+        },
+        {
+          id: 'ram-32gb',
+          label: '32 GB DDR5, 5200 MT/s',
+          detail: 'Upgrade instalado e testado na loja',
+          priceCents: 260935,
+        },
+      ],
+    },
+    {
+      id: 'armazenamento',
+      question: 'Qual tamanho de armazenamento é ideal para você?',
+      summaryLabel: 'Armazenamento',
+      choices: [
+        {
+          id: 'ssd-512gb',
+          label: 'SSD M.2 NVMe de 512 GB',
+          detail: 'Configuração atual da unidade',
+          priceCents: 0,
+        },
+        {
+          id: 'ssd-1tb',
+          label: 'SSD M.2 NVMe de 1 TB',
+          detail: 'Troca do SSD, instalado e testado na loja',
+          priceCents: 167889,
+        },
+      ],
+    },
+  ],
+  // Galaxy Book4 360: memória LPDDR5 soldada (sem upgrade); segundo slot
+  // M.2 vazio, então o SSD de 1 TB entra como segundo disco. Peça +15%:
+  // SSD NVMe 1 TB R$ 1.011,99.
+  'samsung-galaxy-book4-360': [
+    {
+      id: 'armazenamento',
+      question: 'Qual tamanho de armazenamento é ideal para você?',
+      summaryLabel: 'Armazenamento',
+      choices: [
+        {
+          id: 'ssd-512gb',
+          label: 'SSD M.2 NVMe de 512 GB',
+          detail: 'Configuração atual da unidade',
+          priceCents: 0,
+        },
+        {
+          id: 'ssd-512gb-1tb',
+          label: '512 GB + SSD de 1 TB (segundo disco)',
+          detail: 'SSD adicional instalado e testado na loja',
+          priceCents: 116379,
+        },
+      ],
+    },
+  ],
 };
 
 interface ProductPresentationViewProps {
@@ -533,29 +650,43 @@ export function ProductPresentationView({
                     Selecione uma configuração
                   </p>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {upgradeGroups[0].choices.flatMap((memoryChoice) =>
-                      upgradeGroups[1].choices.map((storageChoice) => {
-                        const comboCents =
-                          memoryChoice.priceCents + storageChoice.priceCents;
+                    {upgradeGroups
+                      .reduce<Array<Array<{ group: UpgradeGroup; choice: UpgradeChoice }>>>(
+                        (combos, group) =>
+                          combos.flatMap((combo) =>
+                            group.choices.map((choice) => [
+                              ...combo,
+                              { group, choice },
+                            ])
+                          ),
+                        [[]]
+                      )
+                      .map((combo) => {
+                        const comboCents = combo.reduce(
+                          (sum, { choice }) => sum + choice.priceCents,
+                          0
+                        );
                         const comboPixCents =
                           (basePrices.pix + comboCents) * quantity;
-                        const isSelected =
-                          (upgradeSelection[upgradeGroups[0].id] ??
-                            upgradeGroups[0].choices[0].id) ===
-                            memoryChoice.id &&
-                          (upgradeSelection[upgradeGroups[1].id] ??
-                            upgradeGroups[1].choices[0].id) ===
-                            storageChoice.id;
+                        const isSelected = combo.every(
+                          ({ group, choice }) =>
+                            (upgradeSelection[group.id] ??
+                              group.choices[0].id) === choice.id
+                        );
                         return (
                           <button
-                            key={`${memoryChoice.id}-${storageChoice.id}`}
+                            key={combo.map(({ choice }) => choice.id).join('-')}
                             type="button"
                             aria-pressed={isSelected}
                             onClick={() =>
-                              setUpgradeSelection({
-                                [upgradeGroups[0].id]: memoryChoice.id,
-                                [upgradeGroups[1].id]: storageChoice.id,
-                              })
+                              setUpgradeSelection(
+                                Object.fromEntries(
+                                  combo.map(({ group, choice }) => [
+                                    group.id,
+                                    choice.id,
+                                  ])
+                                )
+                              )
                             }
                             className={`rounded-xl border px-3.5 py-3 text-left transition-colors ${
                               isSelected
@@ -570,14 +701,15 @@ export function ProductPresentationView({
                               à vista no Pix
                             </span>
                             <span className="mt-2 block text-[12.5px] leading-relaxed text-[#cbd5e1]">
-                              Memória {memoryChoice.label}
-                              <br />
-                              Armazenamento {storageChoice.label}
+                              {combo.map(({ group, choice }) => (
+                                <span key={group.id} className="block">
+                                  {group.summaryLabel}: {choice.label}
+                                </span>
+                              ))}
                             </span>
                           </button>
                         );
-                      })
-                    )}
+                      })}
                   </div>
                 </div>
 
