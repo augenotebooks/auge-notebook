@@ -15,7 +15,6 @@ import {
   Sparkles,
   Truck,
 } from 'lucide-react';
-import { FinishId, ScreenSize } from '../data/augeCatalog';
 import { money, paymentPrices } from '../data/paymentPricing';
 import { buildWhatsAppLink, formatBRLDecimal } from '../data/storeCatalog';
 import type { AuthUser, StoreProduct } from '../types/catalog';
@@ -71,7 +70,6 @@ interface ProductPresentationViewProps {
   onNavigatePath: (path: string) => void;
   onSelectProduct: (productId: string) => void;
   onAddToCart: (product: StoreProduct, quantity?: number) => void;
-  onOpenConfigurator: (size?: ScreenSize, finish?: FinishId) => void;
   onOpenTradeIn: () => void;
 }
 
@@ -82,7 +80,6 @@ export function ProductPresentationView({
   onNavigatePath,
   onSelectProduct,
   onAddToCart,
-  onOpenConfigurator,
   onOpenTradeIn,
 }: ProductPresentationViewProps) {
   const [selectedSwatchIdx, setSelectedSwatchIdx] = useState(0);
@@ -727,21 +724,6 @@ export function ProductPresentationView({
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-[13px]">
-                {activeProduct.configSize &&
-                  activeProduct.categories.includes('macbook') && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenConfigurator(
-                        activeProduct.configSize,
-                        activeProduct.configFinish ?? 'space-black'
-                      )
-                    }
-                    className="font-medium text-[#00a8f3] hover:underline"
-                  >
-                    Simular variação de tela / hardware
-                  </button>
-                )}
                 <a
                   href={ROUTE_PATHS.tradeIn}
                   onClick={(e) => {

@@ -1,5 +1,4 @@
 import { ChevronLeft, ChevronRight, Laptop, Wrench } from 'lucide-react';
-import { FinishId, ScreenSize } from '../data/augeCatalog';
 import { CATEGORY_TABS } from '../data/storeCatalog';
 import type { AuthUser, ProductCategory, StoreProduct } from '../types/catalog';
 import {
@@ -15,7 +14,6 @@ interface StorePageProps {
   onChangeCategory: (category: ProductCategory) => void;
   onExploreProduct: (productId: string) => void;
   onAddToCart: (product: StoreProduct) => void;
-  onBuyProduct: (size: ScreenSize, finish: FinishId) => void;
   onNavigatePath: (path: string) => void;
 }
 
@@ -26,7 +24,6 @@ export function StorePage({
   onChangeCategory,
   onExploreProduct,
   onAddToCart,
-  onBuyProduct,
   onNavigatePath,
 }: StorePageProps) {
   const activeTab =
@@ -111,7 +108,6 @@ export function StorePage({
         onChangeCategory={onChangeCategory}
         onExploreProduct={onExploreProduct}
         onAddToCart={onAddToCart}
-        onBuyProduct={onBuyProduct}
         onOpenTradeIn={() => onNavigatePath(ROUTE_PATHS.tradeIn)}
         titleOverride={
           activeCategory === 'all'

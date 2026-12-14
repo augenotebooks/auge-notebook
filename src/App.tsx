@@ -6,7 +6,6 @@ import { AssistancePage } from './components/AssistancePage';
 import { AuthAccountModal } from './components/AuthAccountModal';
 import { CartDrawer, CartItem } from './components/CartDrawer';
 import { CheckoutReturnView } from './components/CheckoutReturnView';
-import { ConfiguratorDrawer } from './components/ConfiguratorDrawer';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
 import { ProductPresentationView } from './components/ProductPresentationView';
@@ -17,7 +16,6 @@ import { StoreHeroBannerCarousel } from './components/StoreHeroBannerCarousel';
 import { StorePage } from './components/StorePage';
 import { TradeInPage } from './components/TradeInPage';
 import { WhatsAppIcon } from './components/WhatsAppIcon';
-import { FinishId, ScreenSize } from './data/augeCatalog';
 import {
   buildWhatsAppLink,
   STORE_PRODUCTS,
@@ -54,13 +52,10 @@ export default function App() {
     quantity: number;
   } | null>(null);
 
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
 
-  const [selectedSize, setSelectedSize] = useState<ScreenSize>('14');
-  const [selectedFinish, setSelectedFinish] = useState<FinishId>('space-black');
 
   const [lightTheme, setLightTheme] = useState(() => {
     try {
@@ -151,12 +146,6 @@ export default function App() {
         p.specs.some((s) => s.toLowerCase().includes(q))
     );
   }, [searchQuery, liveProducts]);
-
-  const openConfigurator = (size?: ScreenSize, finish?: FinishId) => {
-    if (size) setSelectedSize(size);
-    if (finish) setSelectedFinish(finish);
-    setDrawerOpen(true);
-  };
 
   const navigateTo = useCallback(
     (targetPath: string, options?: { replace?: boolean }) => {
@@ -310,11 +299,9 @@ export default function App() {
               onChangeCategory={(cat) => navigateTo(getCategoryPath(cat))}
               onExploreProduct={handleExploreProduct}
               onAddToCart={(product) => handleAddToCart(product, 1)}
-              onBuyProduct={(size, finish) => openConfigurator(size, finish)}
               onOpenTradeIn={() => navigateTo(ROUTE_PATHS.tradeIn)}
             />
             <ReasonsToBuyCarousel
-              onOpenStoreConfigurator={() => openConfigurator('14', 'space-black')}
               onNavigateToTradeIn={() => navigateTo(ROUTE_PATHS.tradeIn)}
               onSelectSeminovos={() => navigateTo(getCategoryPath('seminovos'))}
             />
@@ -329,7 +316,6 @@ export default function App() {
             onChangeCategory={(cat) => navigateTo(getCategoryPath(cat))}
             onExploreProduct={handleExploreProduct}
             onAddToCart={(product) => handleAddToCart(product, 1)}
-            onBuyProduct={(size, finish) => openConfigurator(size, finish)}
             onNavigatePath={navigateTo}
           />
         )}
@@ -354,7 +340,6 @@ export default function App() {
             onNavigatePath={navigateTo}
             onSelectProduct={handleExploreProduct}
             onAddToCart={handleAddToCart}
-            onOpenConfigurator={openConfigurator}
             onOpenTradeIn={() => navigateTo(ROUTE_PATHS.tradeIn)}
           />
         )}
@@ -474,14 +459,6 @@ export default function App() {
           onRemoveItem={handleRemoveCartItem}
           onClearCart={() => setCart([])}
           onOpenAuth={() => setAccountOpen(true)}
-        />
-
-        {/* Hardware Configurator Drawer */}
-        <ConfiguratorDrawer
-          isOpen={drawerOpen}
-          onClose={() => setDrawerOpen(false)}
-          initialSize={selectedSize}
-          initialFinish={selectedFinish}
         />
 
         {/* Floating Blue WhatsApp Icon Button (Bottom-Right Corner) */}

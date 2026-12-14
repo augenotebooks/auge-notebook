@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Check,
-  ChevronRight,
   CreditCard,
   Laptop,
   MapPin,
@@ -121,7 +120,6 @@ const REVISION_TABS = [
 ] as const;
 
 interface ReasonsToBuyCarouselProps {
-  onOpenStoreConfigurator: () => void;
   onNavigateToTradeIn?: () => void;
   onSelectSeminovos?: () => void;
 }
@@ -142,7 +140,6 @@ function renderCardIcon(id: InteractiveReasonId) {
 }
 
 export function ReasonsToBuyCarousel({
-  onOpenStoreConfigurator,
   onNavigateToTradeIn,
   onSelectSeminovos,
 }: ReasonsToBuyCarouselProps) {
@@ -289,14 +286,6 @@ export function ReasonsToBuyCarousel({
               AUGE.
             </span>
           </h2>
-          <button
-            type="button"
-            onClick={onOpenStoreConfigurator}
-            className="inline-flex items-center gap-1 self-start text-[14px] sm:text-[15px] font-medium text-[#00a8f3] whitespace-nowrap shrink-0 transition-colors hover:text-[#60c5ff] hover:underline md:self-auto"
-          >
-            Configurar equipamento
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </button>
         </div>
 
         <motion.div
@@ -509,16 +498,6 @@ export function ReasonsToBuyCarousel({
                 </div>
 
                 <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveCardId(null);
-                      onOpenStoreConfigurator();
-                    }}
-                    className="rounded-xl border border-white/15 px-4 py-2.5 text-[13px] font-medium text-[#e2e8f0] whitespace-nowrap shrink-0 hover:bg-white/[0.06]"
-                  >
-                    Configurar equipamento
-                  </button>
                   <a
                     href={paymentWhatsAppHref}
                     target="_blank"

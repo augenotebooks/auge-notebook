@@ -11,7 +11,6 @@ import {
   X,
 } from 'lucide-react';
 import { motion, useTransform } from 'motion/react';
-import { FinishId, ScreenSize } from '../data/augeCatalog';
 import {
   CATEGORY_TABS,
   ProductCategory,
@@ -41,7 +40,6 @@ interface ProductShelfCarouselProps {
   onChangeCategory: (category: ProductCategory) => void;
   onExploreProduct: (productId: string) => void;
   onAddToCart: (product: StoreProduct) => void;
-  onBuyProduct: (size: ScreenSize, finish: FinishId) => void;
   onOpenTradeIn?: () => void;
   eyebrowOverride?: string;
   titleOverride?: string;
@@ -54,7 +52,6 @@ export function ProductShelfCarousel({
   onChangeCategory,
   onExploreProduct,
   onAddToCart,
-  onBuyProduct,
   onOpenTradeIn,
   eyebrowOverride,
   titleOverride,
@@ -553,19 +550,6 @@ export function ProductShelfCarousel({
                       className="text-[13px] font-medium text-[var(--color-deep-link)] dark:text-[var(--color-link-blue)] hover:underline"
                     >
                       Apresentação completa
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDetailProduct(null);
-                        onBuyProduct(
-                          detailProduct.configSize ?? '14',
-                          detailProduct.configFinish ?? 'space-black'
-                        );
-                      }}
-                      className="text-[13px] font-medium text-[#424245] hover:text-[#1d1d1f] dark:text-[#a1a1a6] dark:hover:text-white hover:underline"
-                    >
-                      Configurar equipamento
                     </button>
                   </div>
                 </div>
