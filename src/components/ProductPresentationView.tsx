@@ -16,8 +16,8 @@ import {
   Truck,
 } from 'lucide-react';
 import { FinishId, ScreenSize } from '../data/augeCatalog';
-import { money } from '../data/paymentPricing';
-import { formatBRLDecimal } from '../data/storeCatalog';
+import { money, paymentPrices } from '../data/paymentPricing';
+import { buildWhatsAppLink, formatBRLDecimal } from '../data/storeCatalog';
 import type { AuthUser, StoreProduct } from '../types/catalog';
 import {
   getCategoryPath,
@@ -30,6 +30,39 @@ import {
 } from './CartDrawer';
 import { ResilientImage } from './ResilientImage';
 import { WhatsAppIcon } from './WhatsAppIcon';
+
+
+// ── Upgrade de hardware (memória/SSD) por produto ─────────────────────────
+// Preço da peça na internet + 15% (regra do Paulo). Vivobook 15 M1502YA:
+// 8 GB DDR4 soldado + 1 slot SO-DIMM (máx. 16 GB) e 1 slot M.2 2280
+// PCIe 3.0 (upgrade de SSD é troca). Valores conferidos em 14/12/2026:
+// memória 16 GB DDR4 3200 R$ 801,42 e SSD NVMe 1 TB R$ 1.011,99, +15%.
+interface UpgradeOption {
+  id: string;
+  group: string;
+  label: string;
+  detail: string;
+  priceCents: number;
+}
+
+const UPGRADE_OPTIONS: Record<string, UpgradeOption[]> = {
+  'asus-vivobook-15': [
+    {
+      id: 'ram-16gb',
+      group: 'Memória RAM',
+      label: '16 GB DDR4',
+      detail: 'De 8 GB para 16 GB DDR4, instalado e testado na loja',
+      priceCents: 92163,
+    },
+    {
+      id: 'ssd-1tb',
+      group: 'Armazenamento',
+      label: 'SSD NVMe de 1 TB',
+      detail: 'Troca do SSD de 512 GB por SSD NVMe de 1 TB',
+      priceCents: 116379,
+    },
+  ],
+};
 
 interface ProductPresentationViewProps {
   activeProduct: StoreProduct;
@@ -57,6 +90,7 @@ export function ProductPresentationView({
   const [copiedLink, setCopiedLink] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [selectedUpgrades, setSelectedUpgrades] = useState<string[]>([]);
 
   // ── Simulador de frete (Melhor Envio), antes do carrinho ─────────────────
   interface SimShippingOption {
@@ -80,6 +114,7 @@ export function ProductPresentationView({
     setQuantity(1);
     setCopiedLink(false);
     setCheckoutError(null);
+    setSelectedUpgrades([]);
     setSimOptions([]);
     setSimError(null);
     setSimShowAll(false);
@@ -94,11 +129,52 @@ export function ProductPresentationView({
     swatches[selectedSwatchIdx] ?? swatches[0];
 
   const productUrl = buildProductShareUrl(listing.id);
-  const directWhatsAppHref = buildDirectProductWhatsAppLink(
-    activeProduct,
-    quantity,
-    currentUser
+
+  const upgradeOptions = UPGRADE_OPTIONS[listing.id] ?? [];
+  const chosenUpgrades = upgradeOptions.filter((option) =>
+    selectedUpgrades.includes(option.id)
   );
+  const upgradeTotalCents = chosenUpgrades.reduce(
+    (sum, option) => sum + option.priceCents,
+    0
+  );
+  const basePrices = paymentPrices(activeProduct.fullPrice);
+  const totalPixCents = (basePrices.pix + upgradeTotalCents) * quantity;
+  const totalCardCents = (basePrices.card + upgradeTotalCents) * quantity;
+
+  const toggleUpgrade = (optionId: string) => {
+    setSelectedUpgrades((current) =>
+      current.includes(optionId)
+        ? current.filter((id) => id !== optionId)
+        : [...current, optionId]
+    );
+  };
+
+  const directWhatsAppHref =
+    chosenUpgrades.length > 0
+      ? buildWhatsAppLink(
+          [
+            'Olá, equipe *AUGE Notebooks*! Gostaria de comprar o seguinte equipamento com upgrade:',
+            '',
+            currentUser
+              ? `*Cliente:* ${currentUser.name} (${currentUser.email})`
+              : null,
+            `*Produto:* ${activeProduct.name}`,
+            `*SKU:* ${activeProduct.sku}`,
+            `*Condição:* ${activeProduct.conditionTag}`,
+            `*Quantidade:* ${quantity}`,
+            ...chosenUpgrades.map(
+              (option) =>
+                `*Upgrade ${option.group}:* ${option.label} (+${money(option.priceCents)})`
+            ),
+            `*Total no Pix:* ${money(totalPixCents)}`,
+            `*Total no cartão:* ${money(totalCardCents)} em até 18x com juros`,
+            `*Link do produto:* ${productUrl}`,
+          ]
+            .filter(Boolean)
+            .join('\n')
+        )
+      : buildDirectProductWhatsAppLink(activeProduct, quantity, currentUser);
 
   const relatedProducts = useMemo(() => {
     const others = allProducts.filter((p) => p.id !== listing.id);
@@ -400,6 +476,76 @@ export function ProductPresentationView({
               {activeProduct.description}
             </p>
 
+            {/* Upgrade de hardware — memória e SSD deste modelo */}
+            {upgradeOptions.length > 0 && (
+              <div className="space-y-3 rounded-2xl border border-white/[0.08] bg-[#0b111c] p-4">
+                <div className="flex items-start gap-2.5">
+                  <Sparkles
+                    className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#00a8f3]"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <p className="text-[14px] font-semibold text-white">
+                      Upgrade de hardware
+                    </p>
+                    <p className="text-[12.5px] leading-relaxed text-[#94a3b8]">
+                      Selecione memória e SSD que este modelo comporta. A
+                      peça já vai instalada e testada.
+                    </p>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {upgradeOptions.map((option) => {
+                    const selected = selectedUpgrades.includes(option.id);
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => toggleUpgrade(option.id)}
+                        className={`flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors ${
+                          selected
+                            ? 'border-[#00a8f3]/70 bg-[#0071e3]/15'
+                            : 'border-[#2b323c] bg-[#05070b] hover:border-[#00a8f3]/40'
+                        }`}
+                      >
+                        <span>
+                          <span className="block text-[12px] font-semibold uppercase tracking-[0.08em] text-[#7dd3fc]">
+                            {option.group}
+                          </span>
+                          <span className="block text-[13.5px] font-semibold text-white">
+                            {option.label}
+                          </span>
+                          <span className="block text-[12px] text-[#94a3b8]">
+                            {option.detail}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-[13.5px] font-semibold text-white tabular-nums">
+                          +{money(option.priceCents)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {chosenUpgrades.length > 0 && (
+                  <div className="space-y-1 border-t border-white/[0.08] pt-3 text-[13.5px] tabular-nums">
+                    <p className="flex items-center justify-between text-white">
+                      <span>Total com upgrade no Pix</span>
+                      <span className="font-semibold">
+                        {money(totalPixCents)}
+                      </span>
+                    </p>
+                    <p className="flex items-center justify-between text-[#94a3b8]">
+                      <span>Total no cartão</span>
+                      <span>
+                        {money(totalCardCents)} em até 18x com juros
+                      </span>
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Simulador de frete — antes de colocar no carrinho */}
             <div className="space-y-3 rounded-2xl border border-white/[0.08] bg-[#0b111c] p-4">
               <div className="flex items-start gap-2.5">
@@ -551,7 +697,11 @@ export function ProductPresentationView({
               <button
                 type="button"
                 onClick={handleBuyOnline}
-                disabled={checkoutLoading || activeProduct.stockCount <= 0}
+                disabled={
+                  checkoutLoading ||
+                  activeProduct.stockCount <= 0 ||
+                  chosenUpgrades.length > 0
+                }
                 title={
                   activeProduct.stockCount <= 0
                     ? 'Produto sem estoque no momento'
@@ -564,6 +714,12 @@ export function ProductPresentationView({
                   ? 'Gerando link de pagamento...'
                   : 'Pagar online pelo site'}
               </button>
+              {chosenUpgrades.length > 0 && (
+                <p className="text-center text-[12.5px] font-medium leading-relaxed text-[#94a3b8]">
+                  Com upgrade selecionado, feche pelo WhatsApp para
+                  incluirmos a peça e a instalação no pedido.
+                </p>
+              )}
               {checkoutError && (
                 <p className="text-center text-[12.5px] font-medium leading-relaxed text-red-400">
                   {checkoutError}
@@ -571,7 +727,8 @@ export function ProductPresentationView({
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-[13px]">
-                {activeProduct.configSize && (
+                {activeProduct.configSize &&
+                  activeProduct.categories.includes('macbook') && (
                   <button
                     type="button"
                     onClick={() =>
