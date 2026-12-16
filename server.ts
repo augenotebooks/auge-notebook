@@ -1472,6 +1472,158 @@ function getBaseUrl(req: Request): string {
   return `${proto}://${hostHeader}`;
 }
 
+// ── Pré-visualização de link (Open Graph) ──────────────────────────────────
+// Ao compartilhar https://augenotebooks.com.br/?produto=<id> (WhatsApp etc.),
+// o robô da prévia lê só o HTML inicial (SPA não executa). Por isso o
+// servidor injeta no <head> as tags do produto: foto, nome e preço no Pix.
+// Sem produto válido, injeta as tags genéricas da loja.
+const SITE_ORIGIN = 'https://augenotebooks.com.br';
+const SITE_TITLE = 'AUGE Notebooks — Tecnologia no nível mais alto';
+const SITE_DESCRIPTION =
+  'Notebooks, Apple, computadores e tecnologia com qualidade, segurança, retirada em Brasília / DF e envio para todo o Brasil.';
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function absoluteImageUrl(src: unknown): string | null {
+  if (typeof src !== 'string') return null;
+  const clean = src.trim();
+  if (!clean || clean.startsWith('data:')) return null;
+  if (/^https?:\/\//i.test(clean)) return clean;
+  if (clean.startsWith('/') && !clean.includes('..')) {
+    return `${SITE_ORIGIN}${clean}`;
+  }
+  return null;
+}
+
+interface OgTags {
+  title: string;
+  description: string;
+  image: string | null;
+  url: string;
+  type: string;
+}
+
+function productOgTags(product: StoreProduct): OgTags {
+  const raw = product as unknown as Record<string, unknown>;
+  const gallery = Array.isArray(raw.galleryPhotoUrls)
+    ? raw.galleryPhotoUrls
+    : Array.isArray(raw.gallery)
+      ? raw.gallery
+      : [];
+  const image =
+    absoluteImageUrl(product.photoSrc) ??
+    gallery.map(absoluteImageUrl).find((u): u is string => Boolean(u)) ??
+    null;
+  const pixPrice =
+    typeof product.fullPrice === 'number' && product.fullPrice > 0
+      ? product.fullPrice * 0.85
+      : 0;
+  const priceText = pixPrice > 0 ? `${formatBRL(pixPrice)} no Pix` : '';
+  const condition =
+    typeof product.conditionTag === 'string' && product.conditionTag.trim()
+      ? product.conditionTag.trim()
+      : '';
+  const summary =
+    typeof product.description === 'string' ? product.description.trim() : '';
+  const description = [priceText, condition, summary]
+    .filter(Boolean)
+    .join(' · ')
+    .slice(0, 300);
+  return {
+    title: `${product.name} — AUGE Notebooks`,
+    description: description || SITE_DESCRIPTION,
+    image,
+    url: `${SITE_ORIGIN}/?produto=${encodeURIComponent(product.id)}`,
+    type: 'product',
+  };
+}
+
+function renderOgHead(tags: OgTags): string {
+  const lines = [
+    `<meta name="description" content="${escapeHtml(tags.description)}" />`,
+    `<meta property="og:title" content="${escapeHtml(tags.title)}" />`,
+    `<meta property="og:description" content="${escapeHtml(tags.description)}" />`,
+    `<meta property="og:type" content="${escapeHtml(tags.type)}" />`,
+    `<meta property="og:url" content="${escapeHtml(tags.url)}" />`,
+    `<meta property="og:site_name" content="AUGE Notebooks" />`,
+    `<meta property="og:locale" content="pt_BR" />`,
+  ];
+  if (tags.image) {
+    lines.push(
+      `<meta property="og:image" content="${escapeHtml(tags.image)}" />`
+    );
+  }
+  lines.push(
+    `<meta name="twitter:card" content="${tags.image ? 'summary_large_image' : 'summary'}" />`,
+    `<meta name="twitter:title" content="${escapeHtml(tags.title)}" />`,
+    `<meta name="twitter:description" content="${escapeHtml(tags.description)}" />`
+  );
+  if (tags.image) {
+    lines.push(
+      `<meta name="twitter:image" content="${escapeHtml(tags.image)}" />`
+    );
+  }
+  return lines.join('\n    ');
+}
+
+function injectOgTags(indexHtml: string, tags: OgTags): string {
+  let html = indexHtml;
+  // Remove title/description/og/twitter existentes para não duplicar.
+  html = html.replace(/<title>[\s\S]*?<\/title>/i, '');
+  html = html.replace(
+    /<meta[^>]+(?:name|property)=["'](?:description|og:[^"']+|twitter:[^"']+)["'][^>]*>\s*/gi,
+    ''
+  );
+  const head = `<title>${escapeHtml(tags.title)}</title>\n    ${renderOgHead(tags)}`;
+  if (/<\/head>/i.test(html)) {
+    return html.replace(/<\/head>/i, `    ${head}\n  </head>`);
+  }
+  return `${head}\n${html}`;
+}
+
+let cachedIndexHtml: { mtimeMs: number; html: string } | null = null;
+
+function readIndexHtml(indexPath: string): string {
+  const stat = fs.statSync(indexPath);
+  if (cachedIndexHtml && cachedIndexHtml.mtimeMs === stat.mtimeMs) {
+    return cachedIndexHtml.html;
+  }
+  const html = fs.readFileSync(indexPath, 'utf8');
+  cachedIndexHtml = { mtimeMs: stat.mtimeMs, html };
+  return html;
+}
+
+function sendSpaIndex(req: Request, res: Response, indexPath: string): void {
+  try {
+    const productId =
+      typeof req.query.produto === 'string' ? req.query.produto.trim() : '';
+    let tags: OgTags = {
+      title: SITE_TITLE,
+      description: SITE_DESCRIPTION,
+      image: null,
+      url: `${SITE_ORIGIN}/`,
+      type: 'website',
+    };
+    if (productId) {
+      const product = readStore().products.find((p) => p.id === productId);
+      if (product) tags = productOgTags(product);
+    }
+    const html = injectOgTags(readIndexHtml(indexPath), tags);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.send(html);
+  } catch {
+    res.sendFile(indexPath);
+  }
+}
+
 async function startServer(): Promise<void> {
   ensureDirs();
   const app = express();
@@ -3033,9 +3185,12 @@ Regras:
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(ROOT_DIR, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.resolve(distDir, 'index.html'));
+    const indexPath = path.resolve(distDir, 'index.html');
+    // index:false para o GET / passar pelo sendSpaIndex (tags OG do produto);
+    // os demais arquivos do dist seguem estáticos com o cache atual.
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', (req, res) => {
+      sendSpaIndex(req, res, indexPath);
     });
   }
 
