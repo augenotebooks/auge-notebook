@@ -52,6 +52,41 @@ interface UpgradeGroup {
 }
 
 const UPGRADE_GROUPS: Record<string, UpgradeGroup[]> = {
+  // Vivobook Go E1504FA: memória LPDDR5 soldada (sem upgrade);
+  // 1 slot M.2 2280 PCIe 3.0 com SSD 256 GB (troca). SSD 1 TB +15%.
+  'asus-vivobook-go-15-e1504fa': [
+    {
+      id: 'armazenamento',
+      question: 'Qual tamanho de armazenamento é ideal para você?',
+      summaryLabel: 'Armazenamento',
+      choices: [
+        { id: 'ssd-256gb', label: 'SSD M.2 NVMe de 256 GB', detail: 'Configuração de fábrica', priceCents: 0 },
+        { id: 'ssd-1tb', label: 'SSD M.2 NVMe de 1 TB', detail: 'Troca do SSD, instalado e testado na loja', priceCents: 116379 },
+      ],
+    },
+  ],
+  // Vivobook 15 X1504MA: 1 slot SO-DIMM DDR5 (máx. 32 GB), unidade 8 GB;
+  // 1 slot M.2 2280 PCIe 4.0 com SSD 512 GB (troca). Peças +15%.
+  'asus-vivobook-15-x1504ma': [
+    {
+      id: 'memoria',
+      question: 'Qual tamanho de memória é ideal para você?',
+      summaryLabel: 'Memória',
+      choices: [
+        { id: 'ram-8gb', label: '8 GB DDR5', detail: 'Configuração de fábrica', priceCents: 0 },
+        { id: 'ram-16gb', label: '16 GB DDR5', detail: 'Upgrade instalado e testado na loja', priceCents: 260935 },
+      ],
+    },
+    {
+      id: 'armazenamento',
+      question: 'Qual tamanho de armazenamento é ideal para você?',
+      summaryLabel: 'Armazenamento',
+      choices: [
+        { id: 'ssd-512gb', label: 'SSD M.2 NVMe de 512 GB', detail: 'Configuração de fábrica', priceCents: 0 },
+        { id: 'ssd-1tb', label: 'SSD M.2 NVMe de 1 TB', detail: 'Troca do SSD, instalado e testado na loja', priceCents: 116379 },
+      ],
+    },
+  ],
   'asus-vivobook-15': [
     {
       id: 'memoria',
